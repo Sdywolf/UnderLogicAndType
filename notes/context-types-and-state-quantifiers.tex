@@ -1,0 +1,505 @@
+\documentclass[UTF8,a4paper,11pt,fontset=none]{ctexart}
+\usepackage[top=20mm,bottom=23mm,left=23mm,right=23mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,stmaryrd,booktabs,listings,xurl}
+\usepackage[unicode,hidelinks]{hyperref}
+\setCJKmainfont[ItalicFont={Noto Serif CJK SC}]{Noto Serif CJK SC}
+\setCJKsansfont{Noto Sans CJK SC}
+\setCJKmonofont{Noto Sans Mono CJK SC}
+\hypersetup{pdftitle={Context Types 与状态量词的表达能力}}
+\ctexset{section={name={,},number=\arabic{section},format=\Large\bfseries,
+  beforeskip=.9em,afterskip=.45em}}
+\theoremstyle{definition}
+\newtheorem{proposition}{命题}
+\newtheorem{lemma}[proposition]{引理}
+\renewcommand{\proofname}{证明}
+\renewcommand{\refname}{参考文献}
+\lstset{basicstyle=\small\ttfamily,columns=fullflexible,keepspaces=true,
+  xleftmargin=1.8em,aboveskip=.3em,belowskip=.3em}
+\newcommand{\May}{\mathsf{May}}
+\newcommand{\FO}{\mathrm{FO}}
+\newcommand{\Atom}{\operatorname{Atom}}
+\newcommand{\Low}{\operatorname{Low}}
+\newcommand{\Bnd}{\operatorname{Bound}}
+\newcommand{\FD}{\operatorname{FD}}
+\newcommand{\Out}{\operatorname{Out}}
+\newcommand{\FV}{\operatorname{FV}}
+\newcommand{\tr}{\mathsf{true}}
+\newcommand{\fl}{\mathsf{false}}
+\newcommand{\Bool}{\mathbb B}
+\newcommand{\ov}{\mathsf{o}\,}
+\newcommand{\un}{\mathsf{u}\,}
+\newcommand{\trans}[1]{\mathcal T(#1)}
+\newcommand{\nepow}{\mathcal P_{\!+}}
+\raggedbottom
+\pagestyle{plain}
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries Context Types 与状态量词的表达能力}\\[.5em]
+  {\large 从有限观察的模态刻画到 GNI 的函数契约}
+\end{center}
+
+\section{共同的观察对象}
+\label{sec:model}
+固定非空值域 $V$、有限的互异变量 $D=(x_1,\ldots,x_n)$ 和值上的一阶语言
+$\mathcal L$。令 $\nepow(X)=\{A\subseteq X\mid A\ne\varnothing\}$。
+一个状态是赋值 $s:D\to V$，一个 contextual capability 是相同变量域上的非空状态集合
+\[
+  R\in\nepow(V^D),\qquad
+  \pi_XR=\{s|_X\mid s\in R\}\quad(X\subseteq D).
+\]
+在 $\FO(\mathcal L,R)$ 中，$R$ 同时表示对应的 $n$ 元关系符号。
+每个状态变量 $s$ 对应一组新鲜的值变量 $\bar a=(a_1,\ldots,a_n)$，$s.x_i$ 译成 $a_i$。
+以 $\varphi[\bar a/s]$ 表示逐个替换状态分量后的公式，则
+\[
+\begin{aligned}
+  \forall s\in R.\,\varphi &\ \longmapsto\
+    \forall\bar a.\,(R(\bar a)\Rightarrow\varphi[\bar a/s]),\\
+  \exists s\in R.\,\varphi &\ \longmapsto\
+    \exists\bar a.\,(R(\bar a)\land\varphi[\bar a/s]).
+\end{aligned}
+\]
+值量词的范围为整个 $V$。一般的 hyperproperty 是迹集合的性质
+\cite{clarkson}。本文比较的是指定状态观察下可定义的性质。
+Hyper Hoare Logic 的 syntactic hyper-assertions 通过这两种状态量词访问状态集合，
+其语义断言允许任意状态集合谓词\cite[定义~9]{hhl}。
+
+\paragraph{从程序到结果集合。}
+取 $D=\{\nu\}$，并将一列关系与其值集合等同。设 $e$ 是基本类型为 $b$ 的闭合程序，
+所有执行都终止，$V_b$ 是 $b$ 的值域。写
+$R=\Out(e)=\{v\in V_b\mid e\longrightarrow^{*}\mathsf{ret}\ v\}$。
+取 support 为 $\{\nu\}$ 的 qualifier，将它定义的同类型值集合记作 $Q\subseteq V_b$。
+以下 $O_Q$ 与 $U_Q$ 分别简写 $\{\nu:b\mid Q(\nu)\}$ 和 $[\nu:b\mid Q(\nu)]$。
+在非空 $R$ 上，闭合基本结果类型的集合解释为
+\begin{equation}\label{eq:ground}
+\begin{gathered}
+\begin{aligned}
+ R\models O_Q &\iff R\subseteq Q, &
+ R\models U_Q &\iff Q\ne\varnothing\ \land\ Q\subseteq R,\\
+ R\models s\sqcap t &\iff R\models s\ \land\ R\models t, &
+ R\models s\sqcup t &\iff R\models s\ \lor\ R\models t,
+\end{aligned}\\
+\begin{aligned}
+ R\models s\oplus t &\iff
+ \exists A,B\in\nepow(R).\ R=A\cup B\land A\models s\land B\models t,\\
+ R\models\Box t &\iff |R|=1\ \land\ R\models t.
+\end{aligned}
+\end{gathered}
+\end{equation}
+这里 $\sqcup$ 是类型并，$\oplus$ 允许两个非空见证重叠，$\Box$ 是仓库中的
+\texttt{CTPersist}。在论文的 over/under 解释中，先固定 qualifier 中的自由输入，
+再检查结果\cite[定义~4.1、4.3、4.7]{context}。此处没有自由输入，
+精确的结果原子给出完整的 $R$。over 寻找满足精确谓词的超集，under 寻找满足它的非空子集，
+见证都必须等于 $Q$。解释嵌套类型时，对 $\mathsf{ret}\ x$ 再收集结果只会添加一列
+$\nu=x$。投影回 $x$ 保留原集合。两个可重叠的非空子集覆盖结果列，给出 $\oplus$ 的等式，
+对相关变量 $x$ 的单元素投影给出 $\Box$ 的等式。源码对应关系见第~\ref{sec:proofs} 节。
+
+\clearpage
+\section{有限观察的模态刻画}
+\label{sec:obs}
+固定值谓词 $Q_1,\ldots,Q_n$。一个客户端能观察到的单个值和整个结果集合分别为
+\[
+  c(v)=\bigl(\mathbf1_{Q_1}(v),\ldots,\mathbf1_{Q_n}(v)\bigr),\qquad
+  \alpha(R)=\{c(v)\mid v\in R\}.
+\]
+令 $C_t=\{v\mid c(v)=t\}$。每个 $C_t$ 都可以用 $Q_i$ 及其否定的合取写成。
+例如，只观察自然数是否小于 $2$ 时，$\{0,2\}$ 和 $\{1,3\}$ 具有相同的 $\alpha$，
+而 $\{0,1\}$ 只能产生一种观察。
+
+\begin{lemma}\label{lem:may}
+令 $\May(Q):=O_Q\oplus O_{V_b}$。对每个非空 $R$，
+\[
+ R\models\May(Q)\quad\Longleftrightarrow\quad R\cap Q\ne\varnothing.
+\]
+\end{lemma}
+\begin{proof}
+若 $v\in R\cap Q$，取 $A=\{v\}$、$B=R$，则 $A\cup B=R$，两个集合分别满足
+$O_Q$ 和 $O_{V_b}$。反过来，$\oplus$ 的左侧见证 $A$ 非空，其任意元素同时属于 $R$ 和 $Q$。
+\end{proof}
+
+\begin{proposition}\label{prop:finite}
+考虑由 $O_Q,\May(Q),\sqcap,\sqcup$ 构成的片段，其中 $Q$ 是固定谓词的布尔组合。
+对性质 $H\subseteq\nepow(V_b)$，存在这个片段中的类型 $\tau$ 使得
+$R\models\tau\iff R\in H$，当且仅当
+\[
+ \forall R,R'\in\nepow(V_b).\quad
+ \alpha(R)=\alpha(R')\ \Longrightarrow\ (R\in H\iff R'\in H).
+\]
+\end{proposition}
+\begin{proof}
+$Q$ 是若干观察类别的并，所以 $R\subseteq Q$ 和 $R\cap Q\ne\varnothing$ 都仅由
+$\alpha(R)$ 决定。合取与析取保持这一点，逐个类型构造归纳即得必要性。
+
+对于充分性，令 $S$ 为一组非空且可实现的观察结果，即 $\varnothing\ne S\subseteq c[V_b]$。写
+\begin{equation}\label{eq:characteristic}
+ E_S=O_{\bigcup_{t\in S}C_t}\ \sqcap\
+                 \bigsqcap_{t\in S}\May(C_t).
+\end{equation}
+第一项等价于 $\alpha(R)\subseteq S$。由引理~\ref{lem:may}，第二项等价于
+$S\subseteq\alpha(R)$。于是 $R\models E_S\iff\alpha(R)=S$。观察集合
+$c[V_b]\subseteq\{0,1\}^n$ 有限，对 $\{\alpha(R)\mid R\in H\}$ 中的 $S$
+取有限类型并 $\bigsqcup_S E_S$ 即可。若 $H=\varnothing$，取 $O_{\varnothing}$。
+\end{proof}
+
+\paragraph{与 bisimulation 的对应。}
+为每个 $R$ 建立一个带根 Kripke 模型。根的命题标记固定，每个 $v\in R$ 都给根增加一个
+末端后继，后继携带标记 $c(v)$。bisimulation 要求两侧对应节点的命题标记相同，
+并要求每一侧的每一步都能由另一侧匹配。对此模型，根之间存在 bisimulation 恰好等价于
+$\alpha(R)=\alpha(R')$。正方向逐个匹配后继，反方向将两侧所有同标记后继配对即可。
+van Benthem 定理在一般带根模型上刻画 bisimulation 不变的一阶公式
+\cite[定理~2.5]{modal}。式~\eqref{eq:characteristic} 给出本文片段的显式特征类型。
+
+完整的 $U_Q$ 可以观察一个类别内的覆盖情况。如果 $C_t$ 至少包含两个值且 $v\in C_t$，
+则 $C_t$ 和 $\{v\}$ 产生同一种标记。$U_{C_t}$ 只在前者成立。
+
+\clearpage
+\section{闭合基本结果类型的表达边界}
+\label{sec:ground-fo}
+取 $V_b=\mathbb N$，值语言 $\mathcal L$ 含有等号。令 $\mathcal G$ 为下述类型片段
+\[
+   \tau ::= O_Q\mid U_Q\mid \tau\sqcap\tau\mid\tau\sqcup\tau
+          \mid\tau\oplus\tau\mid\Box\tau ,
+\]
+其中 $Q$ 为 $\mathcal L$ 中仅以结果 $\nu$ 为自由变量的一阶谓词。
+比较同时固定 $\mathcal L$ 的解释和式~\eqref{eq:ground} 的集合语义。
+
+\begin{proposition}\label{prop:ground}
+在非空自然数结果集合上，$\mathcal G$ 可定义的每个性质都可用
+$\FO(\mathcal L,R)$ 定义。性质 $|R|\ge2$ 可由一阶公式定义，且无法由 $\mathcal G$ 定义。
+\end{proposition}
+\begin{proof}
+\emph{一阶上界。}
+对固定的 $\tau$，暂时为其中每个 $Q_i$ 引入一元谓词符号 $P_i$。
+以 $X$ 表示当前结果集合，$G_s(X)$ 表示子类型 $s$ 的翻译。
+$G_{O_{Q_i}}(X)$ 是 $X\subseteq P_i$，
+$G_{U_{Q_i}}(X)$ 是 $(\exists v.\,P_i(v))\land P_i\subseteq X$。
+类型交和类型并分别译为合取和析取，其余两项为
+\[
+\begin{aligned}
+ G_{s\oplus t}(X)
+   &=\exists A,B.\ A\ne\varnothing\land B\ne\varnothing
+              \land X=A\cup B\land G_s(A)\land G_t(B),\\
+ G_{\Box t}(X)
+   &=(\exists a.\,\forall v.\,(X(v)\leftrightarrow v=a))\land G_t(X).
+\end{aligned}
+\]
+集合包含、非空和并的等式都能按元素写出。一切二阶变量都是一元谓词，值上的关系只有等号。
+由带等号的一元二阶逻辑的谓词量词消去定理\cite[\S10.3]{behmann}，
+$G_\tau(R)$ 等价于以 $R,P_i$ 为谓词符号的一阶公式。
+代回原来的 $Q_i$，就得到所需的 $\FO(\mathcal L,R)$ 公式。
+
+\emph{像映射保持性。}
+对 $p:\mathbb N\to\mathbb N$，记 $p[X]=\{p(v)\mid v\in X\}$。只要对 $\tau$ 中
+出现的每个 $Q_i$ 都有 $p[Q_i]=Q_i$，便有
+\begin{equation}\label{eq:image}
+ R\models\tau\quad\Longrightarrow\quad p[R]\models\tau .
+\end{equation}
+对 $O_{Q_i}$，由 $R\subseteq Q_i$ 得 $p[R]\subseteq p[Q_i]=Q_i$。
+对 $U_{Q_i}$，由 $\varnothing\ne Q_i\subseteq R$ 得
+$\varnothing\ne Q_i=p[Q_i]\subseteq p[R]$。类型交和类型并直接使用归纳假设。
+若 $R=A\cup B$ 见证 $\oplus$，则 $p[R]=p[A]\cup p[B]$，两侧均非空，各自满足对应子类型。
+若 $R=\{v\}$ 见证 $\Box$，则 $p[R]=\{p(v)\}$，内部类型仍由归纳假设成立。
+
+\emph{分离性质。}
+任意候选类型只用了有限多个 $Q_i$。按其真假向量划分 $\mathbb N$，至少有一个无限类别。
+在该类别中取两两不同的 $a_0,a_1,\ldots$。定义 $p(a_0)=a_0$，
+$p(a_{j+1})=a_j$，其余值保持原样。每个类别都映满自身，故 $p[Q_i]=Q_i$。
+取 $R=\{a_0,a_1\}$，则 $p[R]=\{a_0\}$。一阶公式
+$\exists v,w.\,R(v)\land R(w)\land v\ne w$ 在前者成立，在后者不成立，
+与式~\eqref{eq:image} 不相容。这两个结果集合分别可由非确定选择两个常量和直接返回一个常量产生。
+\end{proof}
+值域是此处的实质假设。在布尔域上，两个不同结果的存在性等价于原生类型
+$U_{\{\fl\}}\sqcap U_{\{\tr\}}$。命题~\ref{prop:ground} 的语法范围也明确排除了自由输入和函数类型。
+
+\clearpage
+\section{在 Context Logic 中编码状态一阶公式}
+\label{sec:fo-cl}
+回到有限变量域 $D$，将 $\FO(\mathcal L,R)$ 的公式翻译到底层 Context Logic。
+值域为非空 $V$，两侧使用相同的值谓词和函数解释。仓库中的两种关系分别为
+\[
+ m\sqsubseteq n\iff m=\pi_{\operatorname{dom}(m)}n,\qquad
+ m\subseteq_{\mathrm r}n\iff \operatorname{dom}(m)=\operatorname{dom}(n)
+                       \ \land\ \forall s\in m.\ s\in n .
+\]
+于是精确原子、over 与 under 的满足关系为
+\[
+\begin{aligned}
+ m\models\Atom(q)&\iff \pi_Xm=\{s\in V^X\mid q(s)\}
+                          &&(X=\operatorname{support}(q)),\\
+ m\models\ov P&\iff\exists n.\ m\subseteq_{\mathrm r}n\land n\models P,\\
+ m\models\un P&\iff\exists n.\ n\subseteq_{\mathrm r}m\land n\models P .
+\end{aligned}
+\]
+公式中出现的自由变量均已在世界中绑定。对这样的 $q$，
+$m\models\ov\Atom(q)$ 恰好表示 $m$ 的每个状态都满足 $q$。
+若逐点满足，取 $m$ 和所有满足 $q$ 的同域状态之并，即得精确原子的超集见证。
+反方向由 $m\subseteq_{\mathrm r}n$ 得到。
+
+\paragraph{值变量的绑定。}
+$\Bnd(z):=\ov\Atom(\top_{\{z\}})$ 表示变量 $z$ 有绑定。
+$\Low(z):=\Bnd(z)*\Bnd(z)$ 在仓库中恰好表示 $z$ 有绑定且其值在整个世界恒定。
+取与当前变量域互异的新鲜名字 $z$，使用带名字的绑定记法定义
+\[
+ \forall^{1}z.\,P
+   :=\mathsf{FForall}\ z.\,(\Low(z)\Rightarrow P),\qquad
+ \neg P:=(P\Rightarrow\bot),\qquad
+ \exists^{1}z.\,P:=\neg\forall^{1}z.\neg P .
+\]
+$\mathsf{FForall}$ 检查增加新列 $z$ 且投影回旧域恰好为 $m$ 的扩展。
+对任意 $a\in V$，$m[z=a]=\{s[z\mapsto a]\mid s\in m\}$ 是这种扩展。
+反过来，扩展若满足 $\Low(z)$，则非空性确定一个常量 $a$，精确投影保证每个旧状态都出现，
+因此扩展恰好等于 $m[z=a]$。对已绑定自由变量的公式，精确投影扩展保持满足关系，
+所以逻辑蕴含等价于当前世界上的逐点蕴含。以下在经典逻辑下解释否定。
+
+\begin{proposition}\label{prop:translation}
+用新鲜且互异的列 $\bar z$ 表示一阶自由值变量。若 $m=R[\bar z=\bar a]$，
+则每个一阶公式 $\varphi$ 都有翻译，使得
+$m\models\trans{\varphi}\iff (V,\mathcal L,R)\models\varphi[\bar a/\bar z]$。
+\end{proposition}
+\begin{proof}
+对值原子 $B(\bar t)$（包括等号），取 $\ov\Atom(B(\bar t))$。参数列恒定，故逐点检查等于
+对 $\bar a$ 求值。对结果关系原子取
+\[
+   \trans{R(t_1,\ldots,t_n)}
+     :=\un\ov\Atom\!\left(\textstyle\bigwedge_{i=1}^n x_i=t_i\right).
+\]
+若元组属于 $R$，取对应状态及其参数列形成单元素见证。反过来，从 under 的非空见证取
+任一状态，over 保证它的每一列都等于对应的 $t_i$，故元组属于 $R$。
+合取、析取和否定逐项翻译。普通值量词译为 $\forall^1,\exists^1$，
+由恒值扩展的双向对应应用归纳假设。状态量词由第~\ref{sec:model} 节的元组翻译处理。
+\end{proof}
+相近的表达能力问题也出现于 team semantics。
+Kontinen 与 Yang 对专门设计的逻辑 FOT 给出了一阶可定义 team properties 的精确刻画
+\cite{team}。命题~\ref{prop:translation} 的目标语言和量词解释取自当前 Context Logic。
+
+\clearpage
+\section{选择同一个子关系可以超出一阶逻辑}
+\label{sec:graph}
+取只含等号的值语言和两个不同的列名 $x,y$。令 $V$ 为任意非空有限值域，
+将 $R\subseteq V^2$ 看作有向图的边关系。仓库已有公式
+$\FD(x,y):=\{x\}\triangleright\Low(y)$，即 \texttt{FNoninterference}，满足
+\[
+ S\models\FD(x,y)
+ \iff \forall s,t\in S.\ (s.x=t.x\Rightarrow s.y=t.y)
+\]
+（两列均已绑定）。$\top_{\{x\}}$ 是显式声明 support 为 $\{x\}$ 的恒真 qualifier。
+因此 $\Atom(\top_{\{x\}})$ 要求整列投影覆盖 $V$，而 $\Bnd(x)$ 只要求该列有绑定。
+
+\begin{proposition}\label{prop:graph}
+在大小无统一上界的有限值域上，令
+\[
+ \Phi=\un\bigl(
+       \Atom(\top_{\{x\}})\land\Atom(\top_{\{y\}})
+          \land\FD(x,y)\land\FD(y,x)\bigr).
+\]
+则 $\Phi$ 定义的图性质无法用 $\FO(=,R)$ 定义。
+\end{proposition}
+\begin{proof}
+外层 under 同时为四个合取项选择一个非空关系 $S\subseteq R$。
+精确原子给出 $\pi_xS=V=\pi_yS$。第一个函数依赖和 $\pi_x S=V$ 保证每个 $a\in V$
+都有唯一像 $f(a)$。第二个函数依赖保证 $f$ 为单射，$\pi_y S=V$ 保证其为满射。
+反过来，任何图包含于 $R$ 的置换 $f:V\to V$ 都能提供见证
+$S=\{(a,f(a))\mid a\in V\}$。于是
+\[
+ R\models\Phi\iff R\text{ 包含一个 }V\text{ 上的置换的图。}
+\]
+
+取无交非空集合 $A,B$，使得 $|A|=m,\,|B|=n$，并令
+\[
+ V=A\cup B,\qquad K_{m,n}=(A\times B)\cup(B\times A).
+\]
+置换必须将 $A$ 的元素送到 $B$，将 $B$ 的元素送到 $A$。单射性给出
+$m\le n$ 和 $n\le m$，故 $m=n$。若 $m=n$，任选双射 $d:A\to B$，
+在 $A$ 上取 $d$，在 $B$ 上取 $d^{-1}$，即可构成置换。
+
+任取一阶量词秩 $k$，比较 $K_{k+1,k+1}$ 和 $K_{k+1,k+2}$。
+在 Ehrenfeucht--Fraïssé 游戏的 $k$ 轮中，只需维持两侧已选顶点的一一对应，
+且对应顶点属于相同的部。重复选取顶点时使用已有对应。选取新顶点时，
+对应的部至少有 $k+1$ 个顶点，总有尚未使用的顶点可选。这样同时保持相等关系与全部边关系。
+因此量词秩至多为 $k$ 的一阶句子在两个模型中取值相同，而 $\Phi$ 只在第一个模型成立。
+\end{proof}
+
+命题~\ref{prop:ground} 与命题~\ref{prop:graph} 的差别涉及两个层次。
+在闭合基本结果类型里，$\oplus$ 选择一元结果集合的子集，相关一元谓词量词可以消去。
+在 $\Phi$ 中，under 选择二元边关系的子集，两项覆盖和两项依赖同时约束这同一个见证。
+原生程序结果类型允许哪些组合，由 \texttt{context\_ty} 的语法和类型解释决定。
+此处的分离针对可任意变化的有限值域和二元关系模型。
+
+\clearpage
+\section{固定公开输入后，GNI 等价于两个投影的乘积}
+\label{sec:gni}
+设 $h,l,\nu$ 分别为秘密输入、公开输入和可观察结果，三个名字互异。
+允许的输入为 $I\subseteq H\times L$，其中 $H,L$ 是输入值域，$W$ 是输出值域。
+考虑所有允许输入上均终止的程序 $e$，并取其完整结果关系
+\[
+ R=\{(a,b,v)\mid (a,b)\in I,\ v\in\Out(e(a,b))\}\subseteq H\times L\times W.
+\]
+对 $b\in\pi_lR$，令 $R_b=\{(a,v)\mid(a,b,v)\in R\}$。本文使用的
+generalized noninterference（GNI）要求固定公开输入后，允许的各个秘密输入具有相同的
+可能输出集合。用状态量词写出的执行重组条件为
+\begin{equation}\label{eq:gni}
+ \forall s,t\in R.\quad s.l=t.l\ \Longrightarrow\
+  \exists u\in R.\ u.l=s.l\land u.h=s.h\land u.\nu=t.\nu .
+\end{equation}
+
+\begin{proposition}\label{prop:gni}
+式~\eqref{eq:gni} 等价于
+\begin{equation}\label{eq:rect}
+  \forall b\in\pi_lR.\qquad R_b=\pi_hR_b\times\pi_\nu R_b .
+\end{equation}
+在完整关系 $R$ 上，式~\eqref{eq:rect} 对应的 Context Logic 公式为
+\[
+    \{l\}\triangleright\bigl(\Bnd(h)*\Bnd(\nu)\bigr).
+\]
+\end{proposition}
+\begin{proof}
+$R_b\subseteq\pi_hR_b\times\pi_\nu R_b$ 由投影定义成立。为证明反向包含，
+任取 $a\in\pi_hR_b$ 和 $v\in\pi_\nu R_b$。投影的见证满足
+\[
+    (a,b,v_1)\in R,\qquad (a_2,b,v)\in R .
+\]
+式~\eqref{eq:gni} 将这两次执行重组，得到 $(a,b,v)\in R$，即 $(a,v)\in R_b$。
+反过来，对式~\eqref{eq:gni} 中的 $s,t$，取 $b=s.l=t.l$。乘积包含
+$(s.h,t.\nu)$，故 $u=(s.h,b,t.\nu)\in R$。
+
+fiber 算子 $\{l\}\triangleright$ 逐个检查实际出现的 $b$。在对应的 fiber 中，
+若乘积等式成立，取 $h$ 列与 $\nu$ 列各自的投影作为 $*$ 的见证。两列域无交，
+任意一对赋值都兼容，两个投影的积恰好是该 fiber 在 $\{h,\nu\}$ 上的投影。
+反过来，设 $m_1,m_2$ 是 $*$ 的见证。$\Bnd(h),\Bnd(\nu)$ 分别保证各自含有所需列。
+两者兼容表示任取两侧的赋值都可合并。见证之积是当前 fiber 在见证变量域上的精确投影，
+故 $\pi_hm_1=\pi_hR_b$、$\pi_\nu m_2=\pi_\nu R_b$，且每个 $(a,v)$ 组合都出现在 $R_b$。
+\end{proof}
+
+若 $e$ 是确定性函数，每个允许输入 $(a,b)$ 只有一个输出。
+此时式~\eqref{eq:rect} 等价于同一 $b$ 上所有秘密得到相同输出，
+即 $\{l\}\triangleright\Low(\nu)$。对于非确定性程序，令某个 $b$ 下
+每个允许的秘密都能产生 $\fl$ 和 $\tr$，则该 fiber 满足乘积等式，同时有两个不同的输出。
+
+上式是对结果关系的逻辑断言。把该断言放进面向程序的返回类型，需要给出从
+程序输入到完整结果关系的类型解释。项目文稿
+\nolinkurl{notes/ni-gni-context-types.tex} 已区分条件乘积的关系刻画和相应的返回类型扩展。
+下面的客户端可以仅用现有原生类型表达它所需要的输出覆盖。
+
+\clearpage
+\section{同一客户端的状态见证与类型推导}
+\label{sec:client}
+秘密输入 $h$ 取布尔值，公开输入固定。下列函数的实现闭合，使用 Core 的命名变量写法。
+$\mathsf{pred}(n)=\max(n-1,0)$，$\mathsf{iszero}$ 检查是否为零，$\mathsf{boolGen}\ ()$ 的结果可以是任一布尔值。
+\begin{lstlisting}
+f h = let c = boolGen () in
+      if c then (if h then 3 else 2) else (if h then 1 else 0)
+g v = let p = pred v in
+      let b = iszero p in if b then false else true
+client h = let v = f h in g v
+\end{lstlisting}
+\begin{center}
+\begin{tabular}{ccc}
+\toprule
+秘密输入 $h$ & $\Out(f\,h)$ & $\Out(\mathsf{client}\,h)$\\
+\midrule
+$\fl$ & $\{0,2\}$ & $\{\fl,\tr\}$\\
+$\tr$ & $\{1,3\}$ & $\{\fl,\tr\}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{状态量词证明。}
+固定任一目标公开输出 $z$ 和另一个秘密 $h'$，选择一次 $\mathsf{boolGen}$ 返回 $c=z$
+的执行。若 $z=\fl$，则 $f\,h'$ 返回 $0$ 或 $1$，两者都被 $g$ 映到 $\fl$。
+若 $z=\tr$，则 $f\,h'$ 返回 $2$ 或 $3$，两者都被 $g$ 映到 $\tr$。
+所选执行具有秘密 $h'$ 和原执行的公开输出 $z$，给出了式~\eqref{eq:gni} 的见证。
+
+\paragraph{公开函数所需的前提。}
+令 $\Bool=\{\fl,\tr\}$，定义闭合自然数类型
+$T=\May(\nu<2)\sqcap\May(\nu\ge2)$。写 $g[S]=\{g(v)\mid v\in S\}$。
+由引理~\ref{lem:may}，对所有非空 $S\subseteq\mathbb N$ 都有
+\begin{equation}\label{eq:client}
+\begin{aligned}
+ S\models T
+ &\iff (\exists v\in S.\ v<2)\ \land\ (\exists w\in S.\ w\ge2)\\
+ &\iff \fl\in g[S]\ \land\ \tr\in g[S]\iff g[S]=\Bool .
+\end{aligned}
+\end{equation}
+$T$ 因此是这个公开函数产生两种输出的必要且充分条件。两个秘密输入的中间结果集合无交，
+它们同时满足 $T$，却无法同时覆盖任何固定的非空自然数集合。
+
+\paragraph{函数契约的组合。}
+取 $F=O_{\Bool}\to T$ 和 $G=T\to U_{\Bool}$。对任意非空布尔输入集合，
+$f$ 的结果是相应各行 $\Out(f\,h)$ 的并，每行都满足 $T$，其并仍满足 $T$。
+由式~\eqref{eq:client}，$g$ 将每个满足 $T$ 的输入集合映到完整的 $\Bool$。这验证了
+两个固定函数实现的语义契约。类型推导中令 $\Gamma=(f:F,g:G)$，
+$\Delta=(\Gamma,h:O_{\Bool})$，取新鲜 $v$，由 \texttt{CT\_Var}、
+\texttt{CT\_CtxSub} 得到变量判断，进而有
+\[
+\begin{aligned}
+ \Delta &\vdash f\,h:T,&
+ \Delta,v:T &\vdash g\,v:U_{\Bool} &&(\texttt{CT\_AppFun}),\\
+ \Delta &\vdash \mathsf{let}\ v=f\,h\ \mathsf{in}\ g\,v:U_{\Bool}
+    &&&(\texttt{CT\_Let}),\\
+ \Gamma &\vdash \lambda h.\,\mathsf{let}\ v=f\,h\ \mathsf{in}\ g\,v:
+                   O_{\Bool}\to U_{\Bool} &&&(\texttt{CT\_Lam}).
+\end{aligned}
+\]
+类型闭合保证打开返回类型时其含义保持原样。将最后的契约分别用于每个单元素秘密输入，
+均得到两种布尔结果，因而可以重组公开输出。Hyper Hoare Logic 也支持状态集合的组合证明
+\cite[\S3.6 的 BigUnion 规则]{hhl}。此例中，可重复使用的中间契约 $T$ 由 $g$ 的两个原像决定。
+
+\clearpage
+\section{证明范围与源码位置}
+\label{sec:proofs}
+\paragraph{结果类型和底层逻辑。}
+\nolinkurl{ContextTypeLanguage/theories/Syntax.v} 中的 \texttt{context\_ty}
+给出原生语法。\nolinkurl{Denotation/theories/TypeDenote.v} 中的
+\texttt{ty\_denote\_gas} 给出基本类型条件、终止性、结果关系及各类型构造的解释。
+\nolinkurl{ContextBasicDenotation/theories/TermOpen.v} 中的
+\texttt{expr\_result\_formula\_at} 在输入 fiber 上检查精确的求值结果原子。
+式~\eqref{eq:ground} 是从这些定义到闭合单列结果集合的书面化简。
+
+\nolinkurl{ContextLogic/theories/FormulaSemantics.v} 的 \texttt{res\_models\_fuel}
+解释 $\mathsf{FOver}$、$\mathsf{FUnder}$、$\mathsf{FStar}$ 等构造。
+新变量扩展的两个方向见 \nolinkurl{ContextLogic/theories/FormulaConnectivesHigher.v}
+中的 \nolinkurl{res_models_forall_rev} 与 \nolinkurl{res_models_forall_rev_intro}。
+\nolinkurl{ContextLogic/theories/FormulaNoninterference.v}
+中的 \texttt{FBound\_spec}、\texttt{FLow\_spec} 与 \texttt{FNoninterference\_spec}
+分别刻画有绑定、整列恒定和函数依赖。
+命题~\ref{prop:finite} 从特征类型得到片段刻画、命题~\ref{prop:ground} 的量词消去和区分实例、
+命题~\ref{prop:translation} 的翻译、命题~\ref{prop:graph} 的有限模型分离，以及
+命题~\ref{prop:gni} 中从分离合取到乘积的双向推导，均采用文中的数学证明。
+
+\paragraph{本地 Rocq 验证。}
+以下文件位于仓库的验证目录 \nolinkurl{notes/.ni-gni-research/expr-study/}。
+两份证明均已编译并经 \texttt{rocqchk} 检查。
+\begin{itemize}\setlength{\itemsep}{.2em}
+  \item \nolinkurl{Observations.v} 在集合模型中证明
+  \texttt{may\_iff}（引理~\ref{lem:may}）、
+  \texttt{characteristic\_iff}（式~\eqref{eq:characteristic} 的双向语义）、
+  \texttt{ground\_image\_preservation}（式~\eqref{eq:image}）和
+  \texttt{rectangular\_fibers\_iff}（式~\eqref{eq:gni} 与式~\eqref{eq:rect} 的等价性）。
+  \texttt{public\_postcondition} 证明确定性 $g$ 的一般情形。对允许输出集合 $B$
+  和有限的覆盖要求 $A$，$g[S]\subseteq B$ 且 $A\subseteq g[S]$ 恰好等价于
+  $S\subseteq g^{-1}(B)$ 且 $S$ 与每个 $g^{-1}(\{z\})$（$z\in A$）有交集。
+  式~\eqref{eq:client} 取 $A=B=\Bool$。
+  \item \nolinkurl{build/NativeClient.v} 中的证明使用仓库原生推导规则，定义见
+  \nolinkurl{ContextTyping/theories/Typing.v}。在良构的逗号上下文中，
+  \nolinkurl{comma_variable} 给出闭合类型的变量判断。
+  \texttt{client\_body\_from\_bindings} 在四个变量判断、相应良构与新鲜条件下，
+  以两次 \texttt{CT\_AppFun} 和一次 \texttt{CT\_Let} 推导客户端函数体。
+  具体 $f,g$ 的函数契约由第~\ref{sec:client} 节的求值论证给出。
+  外层 $\lambda$ 的判断在文中应用 \texttt{CT\_Lam}。
+\end{itemize}
+
+\begin{thebibliography}{9}\small
+\bibitem{context} Zhe Zhou, Benjamin Delaware, Suresh Jagannathan.
+\href{https://arxiv.org/abs/2611.13471}{\emph{Context Types: Bunched Modalities for Unifying Safety and Reachability}}.
+\bibitem{clarkson} Michael R. Clarkson, Fred B. Schneider.
+\href{https://www.cs.cornell.edu/fbs/publications/Hyperproperties.pdf}{\emph{Hyperproperties}}.
+\bibitem{hhl} Thibault Dardinier, Peter M\"uller.
+\href{https://pm.inf.ethz.ch/publications/DardinierMueller24.pdf}{\emph{Hyper Hoare Logic: (Dis-)Proving Program Hyperproperties}}.
+\bibitem{modal} Anuj Dawar, Martin Otto.
+\href{https://www2.mathematik.tu-darmstadt.de/~otto/papers/DOjournal09.pdf}{\emph{Modal Characterisation Theorems over Special Classes of Frames}}.
+\bibitem{behmann} Christoph Wernhard.
+\href{https://arxiv.org/abs/1712.06868}{\emph{Heinrich Behmann's Contributions to Second-Order Quantifier Elimination from the View of Computational Logic}}.
+\bibitem{team} Juha Kontinen, Fan Yang.
+\href{https://arxiv.org/abs/1904.08695}{\emph{Complete Logics for Elementary Team Properties}}.
+\end{thebibliography}
+\end{document}
