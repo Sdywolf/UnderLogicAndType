@@ -1,0 +1,692 @@
+\section{例一：\texttt{secure}}
+\textbf{来源：}项目文稿\cite{resource-note}。源程序为
+$\lambda h:\mathsf{bool}.\lambda l:\mathsf{bool}.\mathsf{genbool}\ ()$。
+\begin{lstlisting}
+secure = fun h -> fun l ->
+  let u = () in
+  let c = boolGen(u) in c
+\end{lstlisting}
+记 $C_B=C_{\mathsf{bool}}(\top)$，$C_{()}=C_{\mathsf{unit}}(\nu=())$，
+$\Gamma_I=(h:U_{\mathsf{bool}})\ast(l:U_{\mathsf{bool}})$。
+
+\Step{S1：封闭生成器}{CT\_Const / CT\_Var / CT\_AppOp / CT\_Sub / CT\_Let}
+\[
+ \frac{}{\varnothing\vdash():C_{()}}\ \Rule{CT\_Const},\qquad
+ \frac{u:C_{()}\vdash u:O_{\mathsf{unit}}}
+ {u:C_{()}\vdash\mathsf{boolGen}(u):C_B}\ \Rule{CT\_AppOp; CT\_Sub}.
+\]
+\[
+ \frac{\varnothing\vdash():C_{()}\quad
+       \varnothing,u:C_{()}\vdash\mathsf{boolGen}(u):C_B}
+ {\varnothing\vdash g:C_B}\ \Rule{CT\_Let},
+ \qquad g:=\mathsf{let}\ u=()\ \mathsf{in}\mathsf{boolGen}(u).
+\]
+\Check{额外条件}{实参判断由 \Rule{CT\_Var} 后接交消去的 \Rule{CT\_Sub}。
+原语图在 unit 实参上精确覆盖两个 bool 值，结果图类型可子类型化为 $C_B$。
+空上下文单位元由 \Rule{CT\_CtxSub} 处理。无需 Z3。}
+
+\Step{S2：生成值与输入分离}{CT\_Var / CT\_CtxSub / CT\_LetD}
+\[
+ \frac{\dfrac{}{c:C_B\vdash c:C_B}\ \Rule{CT\_Var}
+       \quad\Gamma_I\ast(c:C_B)\le_{\{c\}}(c:C_B)}
+ {\Gamma_I\ast(c:C_B)\vdash c:C_B}\ \Rule{CT\_CtxSub}
+\]
+\[
+ \frac{\varnothing\vdash g:C_B\quad\Gamma_I\ast(c:C_B)\vdash c:C_B}
+ {\varnothing\ast\Gamma_I\vdash\mathsf{let}\ c=g\ \mathsf{in}\ c:C_B}
+ \ \Rule{CT\_LetD}
+\]
+\Check{分离位置}{$\Gamma_1=\varnothing$，$\Gamma_2=\Gamma_I$；第二前提明确具有
+$\Gamma_I\ast(c:C_B)$。上下文子类型见证取 $r|_{\{c\}}$；$c$ 新鲜。无需 Z3。}
+
+\Step{S3：函数类型与目标接口}{CT\_LamD / CT\_Lam / T-Frame}
+\[
+ \frac{(h:U_{\mathsf{bool}})\ast(l:U_{\mathsf{bool}})\vdash e_S:C_B}
+ {h:U_{\mathsf{bool}}\vdash\lambda l.e_S:l:U_{\mathsf{bool}}-\!\ast C_B}
+ \ \Rule{CT\_LamD}
+\]
+\[
+ \varnothing\vdash\mathsf{secure}_{\mathrm{core}}:
+ h:U_{\mathsf{bool}}\to l:U_{\mathsf{bool}}-\!\ast C_B
+ \qquad[\Rule{CT\_Lam}].
+\]
+\[
+ \frac{\boxed{\varnothing\vdash g:\{\nu:\mathsf{bool}\mid\{\nu:C_B\}\}}}
+ {\varnothing\ast\Gamma_I\vdash g:
+       \{\nu:\mathsf{bool}\mid\{\nu:C_B\}\ast\{\Gamma_I\}\}}\ \Rule{T-Frame}
+\]
+\Check{停止位置}{运行时程序已完整翻译。\Rule{T-Frame} 的支持条件成立，但盒中的资源结果引入仍缺类型推导。
+单独的结果类型 $C_B$ 只记录结果集合，不能保留 S2 的输入与结果分离。
+这个缺口涉及结果类型接口。}
+
+\section{例二：RHLE \texttt{nondet-nonleak2}}
+\textbf{来源：}\texttt{gni/nondet-nonleak2.imp}\cite{rhle-bench}。
+源程序先令 $b=\mathsf{if}\ l<h\ \mathsf{then}\ 0\ \mathsf{else}\ 1$，
+再取 $c\in\{0,1\}$，返回 $\mathsf{if}\ c=0\ \mathsf{then}\ 1-b\ \mathsf{else}\ b$。
+\begin{lstlisting}
+flip = fun u -> let p = boolGen(u) in
+  if p then 1 else 0
+run = fun h -> fun l ->
+  let p = lt(l,h) in
+  let b = if p then 0 else 1 in
+  let u = () in
+  let c = flip u in
+  let q = eq(c,0) in
+  if q then sub(1,b) else b
+\end{lstlisting}
+记条件后缀为 $e_G$，其数学结果函数为
+\[
+ G(b,c):=\mathsf{if}\ c=0\ \mathsf{then}\ 1-b\ \mathsf{else}\ b.
+\]
+Core 保留两个顺序条件项；$G$ 仅用于结果 qualifier。
+硬币的两个结果与 RHLE 的 universal/existential 契约一致。
+
+\Step{R1：比较及前缀}{CT\_Var / CT\_CtxSub / CT\_AppOp$^n$ / CT\_Let / CT\_Sub}
+令 $\Gamma_0=(h:O_{\mathsf{int}})\ast(l:O_{\mathsf{int}})$，$S=\{0,1\}$。
+\[
+ \frac{\Gamma_0\vdash l:O_{\mathsf{int}}\quad\Gamma_0\vdash h:O_{\mathsf{int}}}
+ {\Gamma_0\vdash\mathsf{lt}(l,h):C_{\mathsf{bool}}(\nu\leftrightarrow l<h)}
+ \ \Rule{CT\_AppOp$^2$}
+\]
+\[
+ \frac{\Gamma_0\vdash e_b:C_{\mathsf{int}}(\nu=\mathsf{if}\ l<h\ \mathsf{then}\ 0\ \mathsf{else}\ 1)
+       \quad\Gamma_0\vdash C_{\mathsf{int}}(\cdots)\le\Over{\mathsf{int}}{\nu\in S}}
+ {\Gamma_0\vdash e_b:\Over{\mathsf{int}}{\nu\in S}}\ \Rule{CT\_Sub}
+\]
+\Check{条件项的前提}{在真分支上下文 $\Gamma_t$ 中，
+$\Gamma_t\vdash p:C_{\mathsf{true}}$、$\Gamma_t\vdash0:C_0$；
+在假分支上下文 $\Gamma_f$ 中，
+$\Gamma_f\vdash p:C_{\mathsf{false}}$、$\Gamma_f\vdash1:C_1$。
+常量节点使用 \Rule{CT\_Const}/\Rule{CT\_CtxSub}，
+合并节点使用 \Rule{CT\_MatchBoth}，得到输入 $\Gamma_t\oplus\Gamma_f$、结果 $C_0\oplus C_1$。
+Z3 检查两个分支的范围。
+对于任意 $\Gamma_0$，仍须证明比较结果上下文由相应 sum 或单分支上下文覆盖，
+以及结果到前缀图类型的子类型；上式的精确图前提为待完成节点。}
+
+\Step{R2：封闭硬币}{CT\_AppOp / CT\_MatchBoth / CT\_Let / CT\_Sub}
+\[
+ \varnothing\vdash\mathsf{let}\ u=()\ \mathsf{in}\mathsf{flip}\ u:C_S^{\varnothing}.
+\]
+\Check{额外条件}{boolGen 的完整布尔 coverage 允许分解为
+$(p:C_{\mathsf{true}})\oplus(p:C_{\mathsf{false}})$。
+两个常量分支分别用 \Rule{CT\_Const}/\Rule{CT\_CtxSub}；
+\Rule{CT\_MatchBoth} 给出 $C_1\oplus C_0$，其空支持结果集合恰为 $S$。
+随后用 \Rule{CT\_Sub} 和 \Rule{CT\_Let} 消去 $p$。
+这里的 coverage 来自两个必有的非空分支。}
+
+\Step{R3：硬币与前缀状态分离}{CT\_LetD}
+设 $\Gamma_{\mathrm{pre}}=\Gamma_0,b:\Over{\mathsf{int}}{\nu\in S}$，
+$\Theta=\Gamma_{\mathrm{pre}}\ast(c:C_S^{\varnothing})$，$\tau=C_S^{\{h,l\}}$。
+\[
+ \frac{\varnothing\vdash\mathsf{flip}\ ():C_S^{\varnothing}\quad
+       \Theta\vdash e_G:\tau\ [\text{R4--R5，待完成}]}
+ {\varnothing\ast\Gamma_{\mathrm{pre}}\vdash
+       \mathsf{let}\ c=\mathsf{flip}\ ()\ \mathsf{in}\ e_G:\tau}
+ \ \Rule{CT\_LetD}
+\]
+\Check{分离位置}{$\Gamma_1=\varnothing$、$\Gamma_2=\Gamma_{\mathrm{pre}}$；
+第二前提中每个完整前缀状态均可搭配两个硬币值。结果类型不含 $c$，绑定新鲜。}
+
+\Step{R4：后缀条件项}{CT\_AppOp$^2$ / CT\_Var / CT\_MatchBoth}
+令 $\Theta_0,\Theta_1$ 分别为 $c=0,c=1$ 的分支上下文，且包含 $q$ 的精确布尔类型。
+\[
+ \frac{\begin{gathered}\Theta_0\vdash q:C_{\mathsf{true}}\quad
+       \Theta_0\vdash\mathsf{sub}(1,b):C_{\mathsf{int}}(\nu=1-b)\\
+       \quad\Theta_1\vdash q:C_{\mathsf{false}}\quad
+       \Theta_1\vdash b:\Over{\mathsf{int}}{\nu\in S}\end{gathered}}
+ {\Theta_0\oplus\Theta_1\vdash
+       \mathsf{if}\ q\ \mathsf{then}\mathsf{sub}(1,b)\ \mathsf{else}\ b:
+       C_{\mathsf{int}}(\nu=1-b)\oplus\Over{\mathsf{int}}{\nu\in S}}
+ \ \Rule{CT\_MatchBoth}
+\]
+\Check{额外条件}{真分支的 sub 使用 \Rule{CT\_AppOp$^2$}；
+假分支变量使用 \Rule{CT\_Var}/\Rule{CT\_CtxSub}。
+eq 的图契约及 \Rule{CT\_Let} 连接 $q$。
+Z3 检查 $c=0\Rightarrow G(b,c)=1-b$ 与 $c=1\Rightarrow G(b,c)=b$。}
+\Check{停止位置}{精确图目标为 $\Theta\vdash e_G:C_{\mathsf{int}}(\nu=G(b,c))$。
+假分支仍需从变量类型推出 $\nu=b$ 的自身等式；
+并须证明分支上下文合并保持输入相关性及该精确图。
+上述条件规则当前只给出所显示的 sum 类型。
+R5 的子类型及 R6 的函数类型以精确图节点完成为前提。}
+
+\Step{R5：逐输入 coverage}{CT\_Sub}
+\[
+ \frac{\Theta\vdash e_G:C_{\mathsf{int}}(\nu=G(b,c))\quad
+       \Theta\vdash C_{\mathsf{int}}(\nu=G(b,c))\le C_S^{\{h,l\}}}
+ {\Theta\vdash e_G:C_S^{\{h,l\}}}\ \Rule{CT\_Sub}
+\]
+\Check{Z3 与分离前提}{令 $c^*(b,v)=\mathsf{if}\ v=b\ \mathsf{then}\ 1\ \mathsf{else}\ 0$，检查
+\[
+ \begin{aligned}
+ b,c\in S&\Rightarrow G(b,c)\in S,\\
+ b,v\in S&\Rightarrow c^*(b,v)\in S\land G(b,c^*(b,v))=v.
+ \end{aligned}
+\]
+固定 $(h,l)$ 的任一兼容 $b$ 后，$\Theta$ 中的分离确保所选 $c^*$ 仍与该完整前缀兼容。
+所以该子类型对任何满足前图类型的全定义项成立；仅有 $c$ 的边缘 coverage 无法提供这个见证。}
+
+\Step{R6：精确图前提完成后的函数类型}{CT\_Let / CT\_LamD / CT\_Lam}
+\[
+ \frac{\Gamma_0\vdash e_b:\Over{\mathsf{int}}{\nu\in S}\quad
+       \Gamma_0,b:\Over{\mathsf{int}}{\nu\in S}\vdash e_{\mathrm{tail}}:C_S^{\{h,l\}}}
+ {\Gamma_0\vdash e_R:C_S^{\{h,l\}}}\ \Rule{CT\_Let}
+\]
+\[
+ \varnothing\vdash\mathsf{run}_{\mathrm{core}}:
+ h:O_{\mathsf{int}}\to l:O_{\mathsf{int}}-\!\ast C_S^{\{h,l\}}
+ \qquad[\Rule{CT\_LamD};\Rule{CT\_Lam}].
+\]
+\Check{安全含义}{若 R1、R4 的开放前提完成，则每个 $(h,l)$ 的完整输出集合为 $S$；
+这给出 GNI 所需的匹配输出。
+输入分离在函数的 \Rule{CT\_LamD} 处显式要求；R3 的独立硬币是覆盖子类型的关键前提。
+转换为文稿的资源结果形式仍需对应引入规则。}
+
+\section{例三：ForEx \texttt{p4\_gni}}
+\textbf{来源：}\texttt{benchmarks/hypa/p4\_gni.txt}\cite{forex-bench}。
+源程序在 $h>0$ 时非确定地选择 $1,2$，否则按相反分支顺序选择 $2,1$。
+\begin{lstlisting}
+p4 = fun h ->
+  let p = gt(h,0) in
+  if p then
+    let u = () in let q = boolGen(u) in
+    if q then 1 else 2
+  else
+    let u = () in let q = boolGen(u) in
+    if q then 2 else 1
+\end{lstlisting}
+外层条件为 $h>0$，两个分支各自执行一次 boolGen，并保留内部条件项。
+记外层两个分支为 $e_+,e_-$，内部条件项分别为 $e_{+,q},e_{-,q}$。
+
+\Step{F1：前缀与独立选择}{CT\_AppOp$^n$ / CT\_Let / CT\_LetD}
+令 $\Gamma_+,\Gamma_-$ 为外层真、假分支上下文，
+$B=\{\mathsf{true},\mathsf{false}\}$，
+$\Theta_\epsilon=\Gamma_\epsilon\ast(q:C_B^{\varnothing})$，$\epsilon\in\{+,-\}$。
+\[
+ \frac{\varnothing\vdash\mathsf{boolGen}\ ():C_B^{\varnothing}\quad
+       \Theta_\epsilon\vdash e_{\epsilon,q}:C_{\{1,2\}}^{\{h\}}\ [\text{待完成}]}
+ {\varnothing\ast\Gamma_\epsilon\vdash e_\epsilon:
+       C_{\{1,2\}}^{\{h\}}}\ \Rule{CT\_LetD}
+\]
+\Check{分离位置}{两个外层分支分别应用 \Rule{CT\_LetD}。
+每个第二前提使当前 $h$ 状态与两个布尔选择兼容。
+选择的作用域及求值顺序由源程序的外层条件限定。}
+
+\Step{F2：内部条件}{CT\_Const / CT\_CtxSub / CT\_MatchBoth}
+令 $\Theta_{\epsilon,t}=\Gamma_\epsilon\ast(q:C_{\mathsf{true}})$、
+$\Theta_{\epsilon,f}=\Gamma_\epsilon\ast(q:C_{\mathsf{false}})$。
+\[
+ \frac{\Theta_{+,t}\vdash q:C_{\mathsf{true}}\quad\Theta_{+,t}\vdash1:C_1
+       \quad\Theta_{+,f}\vdash q:C_{\mathsf{false}}\quad\Theta_{+,f}\vdash2:C_2}
+ {\Theta_{+,t}\oplus\Theta_{+,f}\vdash
+       \mathsf{if}\ q\ \mathsf{then}\ 1\ \mathsf{else}\ 2:C_1\oplus C_2}
+ \ \Rule{CT\_MatchBoth}.
+\]
+负分支交换 $1,2$，使用同一规则得到 $C_2\oplus C_1$。
+\Check{停止位置}{从 $\Theta_\epsilon$ 到分支 sum 的上下文子类型，以及从该 sum
+到逐 $h$ coverage 的结果子类型，必须保留两个分支具有相同 $h$ 投影的事实。
+仅有结果 $C_1\oplus C_2$ 尚未表达这项相关性；完整 F1 第二前提仍待完成。}
+
+\Step{F3：外层条件与 coverage 义务}{CT\_MatchBoth / CT\_Let / CT\_Lam}
+令 $\tau=C_{\{1,2\}}^{\{h\}}$。两个分支类型成立时：
+\[
+ \frac{\Gamma_+\vdash p:C_{\mathsf{true}}\quad\Gamma_+\vdash e_+:\tau
+       \quad\Gamma_-\vdash p:C_{\mathsf{false}}\quad\Gamma_-\vdash e_-:\tau}
+ {\Gamma_+\oplus\Gamma_-\vdash
+       \mathsf{if}\ p\ \mathsf{then}\ e_+\ \mathsf{else}\ e_-:\tau\oplus\tau}
+ \ \Rule{CT\_MatchBoth}.
+\]
+\Check{Z3}{只在数学规格中记 $d=\mathsf{if}\ h>0\ \mathsf{then}\ 1\ \mathsf{else}\ 0$，
+$c=\mathsf{if}\ q\ \mathsf{then}\ 1\ \mathsf{else}\ 0$，
+$E(d,c)=\mathsf{if}\ d=1\ \mathsf{then}\
+(\mathsf{if}\ c=1\ \mathsf{then}\ 1\ \mathsf{else}\ 2)\
+\mathsf{else}\ (\mathsf{if}\ c=1\ \mathsf{then}\ 2\ \mathsf{else}\ 1)$。
+检查范围，并取
+$c^*(d,v)=\mathsf{if}\ d=1\ \mathsf{then}\ 2-v\ \mathsf{else}\ v-1$，检查
+$d\in\{0,1\}\land v\in\{1,2\}\Rightarrow c^*\in\{0,1\}\land E(d,c^*)=v$。
+F1 的分离提供见证与当前 $h,d$ 的兼容性。}
+\[
+ \varnothing\vdash\mathsf{p4}_{\mathrm{core}}:
+ h:O_{\mathsf{int}}\to C_{\{1,2\}}^{\{h\}}
+ \qquad[\Rule{CT\_Let};\Rule{CT\_Lam}].
+\]
+\Check{范围}{显示的完整函数类型是待证明目标，依赖 F2 的 coverage 前提、
+外层上下文覆盖及 $\tau\oplus\tau\le\tau$ 的子类型。
+对于只含某一符号输入的资源，外层节点须使用对应单分支规则；
+对一般 $h:O_{\mathsf{int}}$ 的统一推导仍待完成。}
+
+\section{例四：RHLE \texttt{denning1}}
+\textbf{来源：}\texttt{gni/denning1.imp}\cite{rhle-bench}。
+公开观察是 $f_1=\texttt{f1\_L}$、$f_2=\texttt{f2\_L}$；原返回值为秘密 $f_4$。
+用不可变状态 $z=(i,n,s,l)$ 保存计数器、累计次数、累计值及当前 $f_2$。
+\begin{lstlisting}
+step = fun a -> fun h -> fun z ->
+  let (i,n,s,l) = z in
+  let flag = a in let l1 = flag in let x = h in
+  let p = ne(flag,0) in
+  let ns = if p then
+    let n1 = add(n,1) in let s1 = add(s,x) in tuple(n1,s1)
+    else tuple(n,s) in
+  let (n1,s1) = ns in
+  let i1 = add(i,1) in tuple(i1,n1,s1,l1)
+
+repeat = fix rec. fun k -> fun a -> fun h -> fun z ->
+  let i = proj_i(z) in let p = le(i,100) in
+  if p then let z1 = step a h z in
+            let k1 = pred(k) in rec k1 a h z1
+  else z
+
+denning = fun a -> fun b -> fun h -> fun old_f4 ->
+  let z0 = tuple(1,0,0,b) in
+  let z = repeat 100 a h z0 in
+  let (i,n,s,l) = z in
+  let q = quot(s,n) in let t = add(n,s) in
+  let ret = add(t,q) in tuple(ret,a,l)
+\end{lstlisting}
+返回记录同时保存原返回值和原公开观察；$\mathsf{lowobs}(o)$ 选择后两个字段。
+step 的条件项返回两个分支各自的 $(n,s)$；循环条件保持为 $i\le100$。
+辅助参数满足 $k=101-i$，用于递归调用的下降义务。
+
+\Step{D1：状态构造与初始类型}{CT\_Const / CT\_AppOp$^n$ / CT\_Sub}
+仅在状态规格中令 $\delta(a)=\mathsf{if}\ a\ne0\ \mathsf{then}\ 1\ \mathsf{else}\ 0$，
+\[
+ \begin{aligned}
+ J_j(z):={}&z.i=1+j\land z.n=j\delta(a)\land z.s=j\delta(a)h\\
+ &\land z.l=(\mathsf{if}\ j=0\ \mathsf{then}\ b\ \mathsf{else}\ a),\\
+ \tau_j:={}&\Over{\mathsf{int}^4}{J_j(\nu)}.
+ \end{aligned}
+\]
+\[
+ \frac{\Gamma\vdash1:O_{\mathsf{int}}\quad\Gamma\vdash0:O_{\mathsf{int}}
+       \quad\Gamma\vdash b:O_{\mathsf{int}}}
+ {\Gamma\vdash\mathsf{tuple}(1,0,0,b):C_{\mathsf{int}^4}(\nu=(1,0,0,b))}
+ \ \Rule{CT\_AppOp$^4$}
+\]
+\[
+ \frac{\Gamma\vdash\mathsf{tuple}(1,0,0,b):C_{\mathsf{int}^4}(\nu=(1,0,0,b))
+       \quad C_{\mathsf{int}^4}(\nu=(1,0,0,b))\le_\Gamma\tau_0}
+ {\Gamma\vdash z_0:\tau_0}\ \Rule{CT\_Sub}
+\]
+\Check{额外条件}{$\Gamma$ 绑定 $a,b,h,\mathit{old\_f4}$ 的整数类型；
+常量经 \Rule{CT\_Const}、\Rule{CT\_CtxSub}、\Rule{CT\_Sub} 提供。
+$z_0$ 在判断中表示上面的 tuple 构造项。Z3 检查 $J_0(1,0,0,b)$。}
+
+\Step{D2：循环体的条件项}{CT\_AppOp$^n$ / CT\_MatchBoth / CT\_Let}
+令 $\Delta_t,\Delta_f$ 为 $p$ 分别等于 true、false 的分支上下文，
+$e_t=\mathsf{let}\ n_1=\mathsf{add}(n,1)\ \mathsf{in}\
+\mathsf{let}\ s_1=\mathsf{add}(s,x)\ \mathsf{in}\mathsf{tuple}(n_1,s_1)$。
+\[
+ \frac{\begin{gathered}\Delta_t\vdash p:C_{\mathsf{true}}\quad
+       \Delta_t\vdash e_t:C_{\mathsf{int}^2}(\nu=(n+1,s+x))\\
+       \quad\Delta_f\vdash p:C_{\mathsf{false}}\quad
+       \Delta_f\vdash\mathsf{tuple}(n,s):C_{\mathsf{int}^2}(\nu=(n,s))\end{gathered}}
+ {\begin{gathered}\Delta_t\oplus\Delta_f\vdash
+       \mathsf{if}\ p\ \mathsf{then}\ e_t\ \mathsf{else}\mathsf{tuple}(n,s):\\
+       C_{\mathsf{int}^2}(\nu=(n+1,s+x))\oplus C_{\mathsf{int}^2}(\nu=(n,s))\end{gathered}}
+ \ \Rule{CT\_MatchBoth}.
+\]
+两个分支内的 add、tuple 节点使用 \Rule{CT\_AppOp$^n$}，
+中间变量使用 \Rule{CT\_Let}/\Rule{CT\_Sub}。
+投影和循环计数器更新也分别使用原语规则。
+记 step 的原函数体为 $\mathit{body}_{step}$，后续子类型节点的目标为：
+\[
+ \frac{\begin{gathered}
+       \Gamma,z:\tau_j\vdash\mathit{body}_{step}(a,h,z):
+       C_{\mathsf{int}^4}(\nu=(z.i+1,z.n+\delta(a),z.s+\delta(a)h,a))\\
+       \boxed{0\le j<100\land J_j(z)\Rightarrow
+       J_{j+1}(z.i+1,z.n+\delta(a),z.s+\delta(a)h,a)}
+       \end{gathered}}
+ {\Gamma,z:\tau_j\vdash\mathit{body}_{step}(a,h,z):\tau_{j+1}}\ \Rule{CT\_Sub}
+\]
+\Check{Z3}{分别检查 $a\ne0$ 分支的 $(n+1,s+h)$ 和 $a=0$ 分支的 $(n,s)$
+满足 $J_{j+1}$，以及循环计数器更新。$\delta$ 仅出现在这些规格公式中。}
+\Check{停止位置}{从完整输入上下文到 $\Delta_t\oplus\Delta_f$ 或对应单分支上下文的覆盖、
+sum 结果到上述精确图的转换仍须证明。
+此外，代码中的变量别名应通过 \Rule{CT\_Var}/\Rule{CT\_Let} 推导；
+保存这些别名的自身等式也需要相应类型前提。}
+
+\Step{D3：保留循环条件的递归}{CT\_AppFun / CT\_MatchBoth / CT\_Fix}
+令 $\sigma(k)=\Over{\mathsf{int}^4}{J_{100-k}(\nu)}$，
+候选递归接口为 $k:\Over{\mathsf{nat}}{\nu\le100}\to
+a:O_{\mathsf{int}}\to h:O_{\mathsf{int}}\to z:\sigma(k)\to\tau_{100}$，
+其中输入 $b$ 保持在外层环境中。
+递归假设将第一个参数进一步限制为 $k'<k$。
+\[
+ \frac{\Delta_t\vdash k_1:\Over{\mathsf{nat}}{\nu<k}
+       \quad\Delta_t\vdash z_1:\sigma(k-1)
+       \quad\Delta_t\vdash\mathit{rec}:\text{上述下降接口}}
+ {\Delta_t\vdash\mathit{rec}\ k_1\ a\ h\ z_1:\tau_{100}}
+ \ \Rule{CT\_AppFun}\ (\text{逐参数}).
+\]
+\[
+ \frac{\Delta_t\vdash p:C_{\mathsf{true}}\quad
+       \Delta_t\vdash e_{\mathrm{recur}}:\tau_{100}
+       \quad\Delta_f\vdash p:C_{\mathsf{false}}\quad
+       \Delta_f\vdash z:\tau_{100}}
+ {\Delta_t\oplus\Delta_f\vdash
+       \mathsf{if}\ p\ \mathsf{then}\ e_{\mathrm{recur}}\ \mathsf{else}\ z:
+       \tau_{100}\oplus\tau_{100}}\ \Rule{CT\_MatchBoth}.
+\]
+\Check{Z3}{$J_{100-k}(z)\land0\le k\le100\land z.i\le100
+\Rightarrow0\le k-1<k$；假分支推出 $k=0$。
+两个分支的 $J_{100}$ 相同，结果 Over 的合并义务为普通蕴涵。}
+\Check{停止位置}{递归节点依赖 D2 的完整状态类型；
+还需给出递归接口的依赖良构及实例化、一般输入上下文的分支覆盖，
+再按 \Rule{CT\_Fix} 关闭下降假设。
+本例直接检查带原循环条件的 fix 项。}
+
+\Step{D4：退出、除法和公开结果}{CT\_AppOp$^n$ / CT\_Sub / CT\_Let}
+\[
+ J_{100}(z)\Rightarrow z.l=a\land z.n=100\delta(a)\land z.s=100\delta(a)h.
+\]
+当 $a\ne0$ 时，$z.n=100$，除法原语的非零前提成立。
+以下结果类型以 D2--D3 的开放前提完成为条件：
+\[
+ \Gamma\vdash\mathsf{lowobs}(\mathsf{denning}\ a\ b\ h\ \mathit{old\_f4}):
+       \Over{\mathsf{int}^2}{\nu=(a,a)}.
+\]
+\[
+ \frac{\Gamma\vdash e_L:\Over{\mathsf{int}^2}{\nu=(a,a)}\quad
+       \Gamma\vdash\Over{\mathsf{int}^2}{\nu=(a,a)}\le\Box O_{\mathsf{int}^2}}
+ {\Gamma\vdash e_L:\Box O_{\mathsf{int}^2}}\ \Rule{CT\_Sub}
+\]
+\Check{额外条件}{最后一个子类型要求 $a:\Box\Over{\mathsf{int}}{\nu\ne0}$；
+相同 $a$ 的完整结果均为 $(a,a)$。Z3 检查退出等式与非零前提。
+源解释器的具体整数除法使用 Haskell \texttt{quot}。
+当 $a=0$ 时，翻译保留除零行为，未给出全定义函数类型。}
+令 $F_D$ 为上面的 denning Core 项，返回类型记为
+\[
+ \tau_D(a,h):=\Over{\mathsf{int}^3}{
+   \nu.1=100+100h+\mathsf{quot}(100h,100)\land\nu.2=a\land\nu.3=a}.
+\]
+待 D2--D3 完成后，依次应用 \Rule{CT\_Lam} 的目标函数契约为
+\[
+ \varnothing\vdash F_D:
+ a:\Over{\mathsf{int}}{\nu\ne0}\to b:O_{\mathsf{int}}\to h:O_{\mathsf{int}}
+ \to\mathit{old\_f4}:O_{\mathsf{int}}\to\tau_D(a,h).
+\]
+公开观察函数的类型为
+\[
+ \begin{gathered}
+ \varnothing\vdash\lambda a.\lambda b.\lambda h.\lambda\mathit{old\_f4}.
+       \mathsf{lowobs}(F_D\ a\ b\ h\ \mathit{old\_f4}):\\
+ a:\Box\Over{\mathsf{int}}{\nu\ne0}\to b:\Box O_{\mathsf{int}}
+ \to h:O_{\mathsf{int}}\to\mathit{old\_f4}:O_{\mathsf{int}}\to\Box O_{\mathsf{int}^2}.
+ \end{gathered}
+\]
+\Check{分离位置}{D1--D4 的节点使用 \Rule{CT\_Let} 保留共同输入。
+秘密更新读取公开 $a$，因此没有直接构成公开与秘密两个独立计算的 \Rule{CT\_LetD} 实例。
+目标 NI 类型依赖精确结果子类型及上述递归前提；
+目前没有证明 context separation 带来额外收益。}
+\footnote{原例来源见\cite{rhle-bench}；除法实现：
+\nolinkurl{notes/.ni-gni-research/orhle/src/Orhle/CValue.hs}，\texttt{cvalDiv}。
+本例书面状态类型及递归类型前提尚未录入 Rocq。}
+
+\section{例五：Hypra \texttt{framing1}}
+\textbf{来源：}Hypra Section 4.3、Figure 12\cite{hypra}。
+源程序 $y:=0;\ \mathsf{while}\ y<x\ \mathsf{do}\ y:=y+1$ 的前条件为 $x\ge0$。
+\begin{lstlisting}
+advance = fix rec. fun d -> fun x -> fun y ->
+  let p = lt(y,x) in
+  if p then let d1 = pred(d) in
+            let y1 = add(y,1) in rec d1 x y1
+  else y
+framing1 = fun x ->
+  let d = natOfInt(x) in advance d x 0
+\end{lstlisting}
+$\mathsf{natOfInt}$ 的前条件为 $x\ge0$；递归维持 $y+\mathsf{int}(d)=x$。
+条件项保留原来的 $y<x$；$d$ 提供递归下降证明。
+
+\Step{H1：初始参数}{CT\_AppOp / CT\_Const}
+\[
+ \frac{\Gamma_x\vdash x:O_{\mathsf{int}}\quad\Den{\Gamma_x}\models x\ge0}
+ {\Gamma_x\vdash\mathsf{natOfInt}(x):C_{\mathsf{nat}}(\mathsf{int}(\nu)=x)}
+ \ \Rule{CT\_AppOp},\qquad
+ \frac{}{\varnothing\vdash0:C_0}\ \Rule{CT\_Const}.
+\]
+\Check{额外条件}{$\Gamma_x=x:\Box\Over{\mathsf{int}}{\nu\ge0}$；
+擦除 persistent 及 Over 蕴涵经 \Rule{CT\_Sub} 获得实参类型。Z3 检查初始 $0+d=x$。}
+
+\Step{H2：递归调用的类型前提}{CT\_AppOp / CT\_Sub / CT\_AppFun}
+候选函数类型为
+\[
+ \mathsf{advance}:d:O_{\mathsf{nat}}\to x:O_{\mathsf{int}}\to
+       y:\Over{\mathsf{int}}{\nu+\mathsf{int}(d)=x}\to
+       \Over{\mathsf{int}}{\nu=x}.
+\]
+在 $d>0$ 的分支，原语图与子类型产生
+\[
+ d_1:\Over{\mathsf{nat}}{\nu=d-1\land\nu<d},\qquad
+ y_1:\Over{\mathsf{int}}{\nu=y+1}.
+\]
+\[
+ \frac{\Gamma_+\vdash\mathit{rec}:d':\Over{\mathsf{nat}}{\nu<d}\to\tau(d')\quad
+       \Gamma_+\vdash d_1:\Over{\mathsf{nat}}{\nu<d}}
+ {\Gamma_+\vdash\mathit{rec}\ d_1:\tau(d_1)}\ \Rule{CT\_AppFun}
+\]
+\Check{Z3}{检查 $y<x\land y+d=x\land d\ge0\Rightarrow0\le d-1<d$
+与 $(y+1)+(d-1)=y+d$。
+继续应用 $x,y_1$ 后由 \Rule{CT\_Sub} 恢复期望结果等式。
+这里的递减条件与现有 \Rule{CT\_Fix} 的 nat 度量一致。}
+
+\Step{H3：fix 函数体的剩余前提}{CT\_MatchBoth / 单分支规则 / CT\_Fix}
+\Check{停止位置}{候选函数类型和可执行翻译已经给出。
+退出分支由 $y\ge x$、$y+d=x$、$d\ge0$ 得到 $d=0$；
+需要将 $y$ 的参数 refinement 经 \Rule{CT\_Var}/\Rule{CT\_Sub} 转为 $\nu=x$，
+并证明相关依赖在上下文投影后仍然良构。
+其次，$d:O_{\mathsf{nat}}$ 的资源可以全为零、全为正或同时包含两种值；
+需要分别构造单分支或 sum 判断，并证明它们覆盖该输入上下文的统一 typing judgment。
+当前没有给出这项上下文推导，不能直接闭合 \Rule{CT\_Fix}。
+这里留下的是具体类型前提，语言层已经能够表达整个循环。}
+\Check{分离位置}{本例没有完整的非空 context separation 应用。
+候选函数体只使用普通递归应用；其最终 persistent 结论还依赖 H3 的两个开放前提。
+计算项不满足 \Rule{CT\_PersistIntro} 的值限定。}
+
+\section{例六：秘密条件与恒等函数}
+\textbf{来源：}用户程序；相关文稿为 \nolinkurl{notes/id-conditional-ni.tex}。
+\begin{lstlisting}
+id = fun x -> x
+conditional = fun h -> fun l ->
+  let p = gt(h,0) in if p then l else id l
+\end{lstlisting}
+类型检查项为上面的完整 conditional 函数，保留比较、条件项及假分支中的 id 调用。
+对任意固定整数 $a$，记 $C_a=C_{\mathsf{int}}(\nu=a)$。
+
+\Step{N1：两个分支的类型}{CT\_Var / CT\_CtxSub / CT\_Lam / CT\_AppFun}
+由 \Rule{CT\_Var} 和 \Rule{CT\_Lam} 得到
+$\varnothing\vdash\mathsf{id}:x:C_a\to C_a$。
+令 $\Delta_t,\Delta_f$ 均保留 $l:C_a$，并分别给出 $p$ 的 true、false 类型。
+\[
+ \frac{\Delta_f\vdash\mathsf{id}:x:C_a\to C_a\quad\Delta_f\vdash l:C_a}
+ {\Delta_f\vdash\mathsf{id}\ l:C_a}\ \Rule{CT\_AppFun},
+ \qquad \Delta_t\vdash l:C_a\quad[\Rule{CT\_Var};\Rule{CT\_CtxSub}].
+\]
+\Check{额外条件}{封闭 id 的类型通过 \Rule{CT\_CtxSub} 引入当前上下文；
+投影到 $l:C_a$ 保留同一常量 $a$，所有类型均无自由程序变量。
+Z3 检查两个分支结果 $a$ 满足共同结果等式。}
+
+\Step{N2：条件项的共同结果}{CT\_MatchBoth / CT\_Sub}
+\[
+ \frac{\Delta_t\vdash p:C_{\mathsf{true}}\quad\Delta_t\vdash l:C_a
+       \quad\Delta_f\vdash p:C_{\mathsf{false}}\quad\Delta_f\vdash\mathsf{id}\ l:C_a}
+ {\Delta_t\oplus\Delta_f\vdash
+       \mathsf{if}\ p\ \mathsf{then}\ l\ \mathsf{else}\mathsf{id}\ l:C_a\oplus C_a}
+ \ \Rule{CT\_MatchBoth}.
+\]
+\[
+ \frac{\Delta_t\oplus\Delta_f\vdash e_{\mathrm{if}}:C_a\oplus C_a
+       \quad\Delta_t\oplus\Delta_f\vdash C_a\oplus C_a\le\Box O_{\mathsf{int}}}
+ {\Delta_t\oplus\Delta_f\vdash e_{\mathrm{if}}:\Box O_{\mathsf{int}}}
+ \ \Rule{CT\_Sub}.
+\]
+\Check{额外条件}{两个 sum 分量使用同一个 $a$，因此结果集合仍为单例。
+只有一种 guard 值的资源使用 \Rule{CT\_MatchTrueOnly} 或 \Rule{CT\_MatchFalseOnly}。}
+\Step{N3：输入分离与完整函数目标}{CT\_Let / CT\_LamD / CT\_Lam}
+\[
+ \frac{(h:O_{\mathsf{int}})\ast(l:\Box O_{\mathsf{int}})
+       \vdash\mathsf{let}\ p=\mathsf{gt}(h,0)\ \mathsf{in}\ e_{\mathrm{if}}:
+       \Box O_{\mathsf{int}}\quad[\text{待完成}]}
+ {\varnothing\vdash\mathsf{conditional}:
+       h:O_{\mathsf{int}}\to l:\Box O_{\mathsf{int}}-\!\ast\Box O_{\mathsf{int}}}
+ \ \Rule{CT\_LamD};\Rule{CT\_Lam}.
+\]
+\Check{分离位置}{N3 的函数体上下文显式分离 $h$ 与 persistent 的 $l$。
+还需将任意 persistent 输入的共同值作为 $a$ 使用，并给出比较后的一般上下文分支覆盖。
+现有逐个 $a$ 的 N1--N2 推导尚未提供这项统一引入规则；
+N3 的完整函数目标保留该开放前提。}
+
+\section{例七：RHTT \texttt{ratify} 与 \texttt{linked\_client}}
+\textbf{来源：}RHTT Examples 2.6、5.3，Figures 4、6\cite{rhtt}。
+原程序读取工资，在客户端链表头插入 1，再返回税额。
+\begin{lstlisting}
+read_salary = fun a -> fun H ->
+  let p = salaryPtr(a) in let v = read(H,p) in
+  let s = asInt(v) in tuple(s,H)
+insert = fun b -> fun v -> fun H ->
+  let headCell = read(H,b) in let hd = asPtr(headCell) in
+  let cell = node(v,hd) in
+  let z = lalloc(H,cell) in
+  let p = fst(z) in let H1 = snd(z) in
+  let pc = ptrCell(p) in let H2 = write(H1,b,pc) in tuple((),H2)
+client = fun a -> fun b -> fun H ->
+  let z1 = read_salary a H in
+  let s = fst(z1) in let H1 = snd(z1) in
+  let z2 = insert b 1 H1 in
+  let H2 = snd(z2) in let tax = tax24(s) in tuple(tax,H2)
+ratify = fun e -> fun a -> fun b -> fun H -> e a b H
+linked_client = ratify client
+\end{lstlisting}
+这里 $\mathsf{lalloc}$ 使用原论文的低分配策略；$\mathsf{tax24}$ 保留原税额运算的数值约定。
+本翻译保持地址、别名和完整返回堆，没有将链表替换成抽象内容列表。
+权限信息作为接口 refinement／证据参数保留在类型层；运行时 ratify 为原定义的函数包装。
+
+\Step{P1：读取与更新}{CT\_AppOp$^n$ / CT\_Let}
+\[
+ \frac{\Gamma\vdash H:O_{\mathsf{heap}}\quad\Gamma\vdash p:O_{\mathsf{ptr}}
+       \quad\Den{\Gamma}\models p\in\dom H}
+ {\Gamma\vdash\mathsf{read}(H,p):C_{\mathsf{cell}}(\nu=H(p))}\ \Rule{CT\_AppOp$^2$}
+\]
+\[
+ \frac{\Gamma\vdash H:O_{\mathsf{heap}}\quad\Gamma\vdash b:O_{\mathsf{ptr}}
+       \quad\Gamma\vdash v:O_{\mathsf{cell}}\quad\Den{\Gamma}\models b\in\dom H}
+ {\Gamma\vdash\mathsf{write}(H,b,v):C_{\mathsf{heap}}(\nu=H[b\mapsto v])}
+ \ \Rule{CT\_AppOp$^3$}
+\]
+\Check{额外条件}{cell 的 tag 必须符合工资、头指针或 node 的读取用途；投影由对应图契约检查。
+每个新 heap 通过 \Rule{CT\_Let} 传给后续调用。
+分配契约保留 $p\in\mathcal A(H,cell)$ 及 $H_1=H[p\mapsto cell]$。}
+
+\Step{P2：高阶包装}{CT\_Var / CT\_AppFun / CT\_Lam}
+对给定的纯状态函数类型
+$\tau_e=a:\tau_a\to b:\tau_b\to H:\tau_H\to\tau_{out}$，应用节点为
+\[
+ \frac{\Gamma\vdash e:\tau_e\quad\Gamma\vdash a:\tau_a}
+ {\Gamma\vdash e\ a:b:\tau_b\to H:\tau_H\to\tau_{out}}\ \Rule{CT\_AppFun}.
+\]
+再按顺序应用 $b,H$，依次使用 \Rule{CT\_Lam} 构造包装函数。
+\Check{额外条件}{每次应用按依赖参数顺序打开结果类型，检查变量新鲜性和域。
+若各类型具有依赖，须先提供相应变量和上下文子类型判断；此处不把接口前提计为已证明。
+原权限提升前后两个不同接口之间的子类型仍须单独证明。}
+
+\Step{P3：context separation 与安全接口}{CT\_AppFunD / T-Frame 的前提检查}
+\Check{停止位置}{完整运行时程序已翻译为函数式项。
+client 的两段计算共享完整 heap 值 $H$；不能从对 heap 内不同地址的操作，直接得到变量上下文的乘积分解。
+需要将原 \texttt{sshape,bbshape}、低等价和权限策略解释为本系统的类型／qualifier，
+并证明 lalloc 的两次执行契约与参数化子类型。
+原 \texttt{STsec} 接口到 context type 的对应尚未给出。
+因此没有把 P1 的单执行图类型计为原安全策略的完整证明，也没有完成非空 \Rule{CT\_AppFunD} 或 \Rule{T-Frame} 实例。}
+\Check{Z3}{未运行完整 heap/权限 VC；字典更新的图等式只描述操作行为。
+RHTT 的堆分离与本系统对赋值集合的 context separation 需要明确的连接证明。}
+
+\section{例八：高阶 \texttt{map}}
+\textbf{来源：}Structural Information Flow，Section 3.2.2、Figure 9\cite{structural}。
+用不可变列表保持原空列表／非空列表分支，长度参数提供递归度量：
+\begin{lstlisting}
+map_len = fix rec. fun k -> fun f -> fun xs ->
+  let p = isNil(xs) in
+  if p then nil()
+  else let a = head(xs) in let tl = tail(xs) in
+       let b = f a in let k1 = pred(k) in
+       let ys = rec k1 f tl in cons(b,ys)
+map = fun f -> fun xs ->
+  let k = length(xs) in map_len k f xs
+\end{lstlisting}
+初始及递归契约要求 $k=\mathsf{length}(xs)$。
+条件项直接检查列表构造；非空分支的 head/tail 均定义，且 $k>0$。
+f 是纯函数值；递归中继续传入同一 f。
+普通函数类型的候选为
+\[
+ \mathsf{map}:f:(x:O_A\to O_B)\to xs:O_{\mathsf{list}\ A}\to
+ \Over{\mathsf{list}\ B}{\mathsf{length}(\nu)=\mathsf{length}(xs)}.
+\]
+在 map\_len 中将列表参数收紧为长度等于 $k$ 的 refinement，
+再把返回列表长度约束为 $k$；下列节点检查这项候选的具体前提。
+
+\Step{M1：数据访问与递减}{CT\_AppOp / CT\_Sub}
+\[
+ \begin{gathered}
+ \Gamma_+\vdash\mathsf{head}(xs):O_A,\qquad
+ \Gamma_+\vdash\mathsf{tail}(xs):C_{\mathsf{list}\ A}(\nu=\mathsf{tail}(xs)),\\
+ \Gamma_+\vdash\mathsf{pred}(k):\Over{\mathsf{nat}}{\nu<k}.
+ \end{gathered}
+\]
+\Check{额外条件}{$\Gamma_+$ 提供 $k=\mathsf{length}(xs)\land k>0$；
+检查非空、$\mathsf{length}(\mathsf{tail}(xs))=k-1$ 和 $0\le k-1<k$。
+length、head、tail 的结构性质来自列表数据类型；当前算术脚本只检查递减数值部分。}
+
+\Step{M2：Callback 的普通应用与分离应用}{CT\_AppFun / CT\_AppFunD}
+令 $\tau_f=x:\tau_A\to\tau_B$，同一上下文可推导
+\[
+ \frac{\Gamma\vdash f:\tau_f\quad\Gamma\vdash a:\tau_A}
+ {\Gamma\vdash f\ a:\tau_B[a/x]}\ \Rule{CT\_AppFun}.
+\]
+若额外已有 $\tau_f^*=x:\tau_A-\!\ast\tau_B$ 及独立输入，则
+\[
+ \frac{\dfrac{}{f:\tau_f^*\vdash f:\tau_f^*}\ \Rule{CT\_Var}\quad
+       \dfrac{}{a:\tau_A\vdash a:\tau_A}\ \Rule{CT\_Var}}
+ {(f:\tau_f^*)\ast(a:\tau_A)\vdash f\ a:\tau_B[a/x]}\ \Rule{CT\_AppFunD}.
+\]
+\Check{分离位置}{后一节点的函数资源和元素资源均非空；它要求实际乘积分解。
+原 map 的函数参数可以与列表相关，必须单独证明该前提。
+额外条件为应用新鲜性、擦除类型和 qualifier 依赖良构。}
+
+\Step{M3：保留函数并构造输出}{CT\_Let / CT\_AppFun / CT\_AppOp$^2$}
+\[
+ \frac{\Gamma\vdash f\ a:\tau_b\quad
+       \Gamma,b:\tau_b\vdash
+       \mathsf{let}\ ys=\mathit{rec}\ k_1\ f\ tl\ \mathsf{in}\mathsf{cons}(b,ys):\tau_R}
+ {\Gamma\vdash\mathsf{let}\ b=f\ a\ \mathsf{in}\cdots:\tau_R}\ \Rule{CT\_Let}
+\]
+\Check{额外条件}{普通 let 保留 $f$ 及其与列表的关系，后续调用可以复用同一闭包。
+递归调用通过 \Rule{CT\_AppFun} 检查较小 $k_1$ 与 $tl$ 的长度契约；
+cons 用图类型 $C_{\mathsf{list}\ B}(\nu=b::ys)$，再用 \Rule{CT\_Sub} 消去局部依赖。}
+
+\Step{M4：完整 Map-NI 类型}{CT\_Fix 的剩余前提}
+\Check{停止位置}{程序和列表原语已经具有函数式表示。
+还须给出原论文高阶依赖类型的 context type 翻译，以及逐元素关系和列表结构依赖的 qualifier。
+零／正分支到一般 $k$ 上下文的统一推导仍需检查；对抽象回调，仅有普通箭头不能提供 Map-NI 所需的跨执行契约。
+M2 的分离应用是合法的条件实例，尚未由原 map 的输入规格推出。
+这些为具体的类型与前提缺口，完整 Map-NI 推导未完成。}
+
+\section{验证记录与书面推导状态}\label{sec:checks}
+\begin{center}
+\begin{tabularx}{\linewidth}{lXX}\toprule
+例子 & 函数式翻译 & 分离与剩余类型义务\\\midrule
+secure & boolGen、let & 独立生成值；资源结果引入待补。\\
+nondet-nonleak2 & 两个顺序条件项及独立选择 & \texttt{CT\_LetD} 提供兼容见证；精确分支图待证。\\
+p4\_gni & 外层条件及各分支内部选择 & 两处 \texttt{CT\_LetD}；逐输入分支 coverage 待证。\\
+denning1 & 显式状态 tuple、原循环及内部条件 & 递归类型前提待补；未建立分离收益。\\
+framing1 & 原条件 $y<x$ 及递归 & 依赖参数及一般资源分支推导待补。\\
+conditional & 条件项及 id 调用 & 固定公开值的分支类型；一般 persistent 引入待证。\\
+linked\_client & 显式不可变 heap、原策略 lalloc & 权限与关系接口翻译待补。\\
+map & 不可变 list、空列表分支递归 & Callback 关系、分支推导及输入分离待证。\\
+\bottomrule\end{tabularx}
+\end{center}
+\Check{验证范围}{\nolinkurl{notes/.ni-gni-research/check_functional_translations.py}
+检查数值例子的源程序与 Core 翻译结果及分支选择序列对应，并用 Z3 检查标出的算术 VC。
+有限输入检查不构成一般翻译正确性定理；资源投影、原语可靠性推广及上述开放类型前提仍为书面义务。
+原有 22 项 Z3 查询保留于同目录的三个检查脚本。
+当前没有新增 Rocq 实例证明，也未实现完整类型检查器。}
+\Check{实际结果}{当前脚本的 20 项 Z3 查询均返回 \texttt{unsat}。
+有限检查包含 RHLE 的 162 组、ForEx 的 18 组、Denning 前缀的 175 组及非零分母完整观察的 140 组、
+framing1 的 41 组、条件函数的 81 组和 map 的 242 组。
+heap 分配策略与权限接口未进行执行验证。}

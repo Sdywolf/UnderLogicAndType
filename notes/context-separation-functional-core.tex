@@ -1,0 +1,146 @@
+\section{函数式 Core Language 与程序翻译}\label{sec:functional-core}
+
+\subsection{语法}
+Core Language 保留按值求值、词法绑定、函数、let、布尔分支和 fix。
+基础值扩充为不可变的一阶数据：
+\[
+ b::=\mathsf{unit}\mid\mathsf{bool}\mid\mathsf{nat}\mid\mathsf{int}
+ \mid b\times b\mid\mathsf{list}\ b\mid\mathsf{ptr}\mid\mathsf{cell}\mid\mathsf{heap}\mid\alpha,
+ \qquad A::=b\mid A\to A.
+\]
+这里 $b$ 是可用于 refinement 的一阶数据类型；heap 是有限映射值，ptr 是地址值，
+$\alpha$ 表示模块公开的抽象一阶数据类型。
+cell 是不可变的带标签数据 $\mathsf{IntCell}(z)$、$\mathsf{PtrCell}(p)$ 或 $\mathsf{Node}(z,p)$。
+列表和记录中的数据不包含隐式可变单元。
+\[
+ \begin{aligned}
+ v&::=x\mid c\mid\lambda x.e\mid\mathsf{fix}\ f.\lambda k.e,\\
+ e&::=\mathsf{return}\ v\mid\mathsf{let}\ x=e\ \mathsf{in}\ e
+       \mid v\ x\mid op(x_1,\ldots,x_n)\\
+   &\phantom{{}::=}\mid\mathsf{if}\ x\ \mathsf{then}\ e\ \mathsf{else}\ e.
+ \end{aligned}
+\]
+记录构造、投影、nil、cons、isNil、head、tail、整数运算和堆操作均为纯原语。
+多参数函数表示为柯里化函数；原语多参数形式扩充现有的一元 \texttt{tprim}。
+展示代码中的复合实参及 tuple 解构按从左到右的顺序展开为新鲜 let 与投影。
+$\mathsf{fix}\ f.\lambda k.e$ 使用现有 fix 的 self 参数约定展开，递减参数保持为 nat。
+\footnote{已有语法及 fix 约定：\nolinkurl{CoreLang/theories/Syntax.v}。
+本节 int、不可变数据和多参数原语为书面 Core 扩展，尚未加入该 Rocq 文件。
+扩展保留纯函数式求值；扩展后的可靠性尚无 Rocq 定理。}
+
+\subsection{求值与状态表示}
+每个原语给定前条件 $P_{op}(\vec v)$ 和结果关系 $R_{op}(\vec v,w)$：
+\[
+ P_{op}(\vec v)\Rightarrow\exists w.\ R_{op}(\vec v,w),\qquad
+ op(\vec v)\hookrightarrow w\ \Longleftrightarrow\ R_{op}(\vec v,w).
+\]
+确定性原语的关系为其数学函数的图；boolGen 保留两种可能结果。
+这些关系不得读取隐式环境或修改实参。整数除法的图在非零分母上使用源程序的商运算；
+分母为零的行为须按源语义保留，不能用于全定义契约。
+\[
+ \begin{aligned}
+ \mathsf{read}(H,p)&=H(p) &&(p\in\dom H),\\
+ \mathsf{write}(H,p,v)&=H[p\mapsto v] &&(p\in\dom H),\\
+ \mathsf{alloc}(H,v)&\in
+   \{(p,H[p\mapsto v])\mid p\in\mathcal A(H,v)\},\\
+ \mathcal A(H,v)&\subseteq\mathsf{ptr}\setminus\dom H,\qquad
+ \mathcal A(H,v)\ne\varnothing.
+ \end{aligned}
+\]
+$\mathcal A$ 必须使用源系统的分配策略；低分配器的额外关系契约单独保留。
+每次 write 和 alloc 返回新 heap 值。地址相等、别名、读取结果及分配选择均由显式数据决定。
+
+翻译使用源变量到 Core 变量的映射 $\eta$。赋值产生新绑定，更新只作用于翻译器的映射：
+\[
+ x:=e;C\quad\longmapsto\quad
+ \mathsf{let}\ x'=\mathcal T_\eta(e)\ \mathsf{in}\mathcal T_{\eta[x\mapsto x']}(C).
+\]
+分支返回后续计算需要的状态记录；循环把该记录作为递归参数。
+源程序的每个条件判断在 Core 中保留对应的条件项：
+\[
+ \mathcal T_\eta(\mathsf{if}\ b\ \mathsf{then}\ C_t\ \mathsf{else}\ C_f)
+ =
+ \mathsf{let}\ p=\mathcal T_\eta(b)\ \mathsf{in}\
+ \mathsf{if}\ p\ \mathsf{then}\mathcal T_\eta(C_t)\
+ \mathsf{else}\mathcal T_\eta(C_f).
+\]
+两个分支各自返回更新后的状态记录，后续计算在条件项外读取该记录。
+循环递归体保留原循环条件、分支顺序及循环体内部条件。
+辅助 nat 参数仅用于终止性类型检查；执行分支仍由原条件决定。
+非确定性选择保留在源程序对应分支内。
+类型检查输入保留这些条件项及函数调用；算术选择表达式仅可用于规格中的数学描述。
+类型推导在每个条件项应用 \Rule{CT\_MatchBoth} 或相应单分支规则，
+递归项应用 \Rule{CT\_Fix}。
+堆计算的统一接口为
+\[
+ c:A\to\mathsf{heap}\to(B\times\mathsf{heap}),\qquad
+ \mathsf{bind}\ c\ f=\lambda a.\lambda H.
+ \mathsf{let}\ z=c\ a\ H\ \mathsf{in}\ f\ (\mathsf{fst}\ z)\ (\mathsf{snd}\ z).
+\]
+bind 在文中按右侧函数展开，类型推导使用函数与 let 规则。
+求值对应的目标是：保留选定的输入、原返回值及原公开观察的全部结果集合，并保留终止／失败行为。
+改变观察对象或删除可能失败的计算需要另行证明。
+
+\subsection{原语的 context type 规则}
+现有 \Rule{CT\_AppOp} 按原语参数数目推广为
+\[
+ \frac{\Gamma\vdash x_i:O_{b_i}\ (1\le i\le n)\quad
+       \Den{\Gamma}\models P_{op}(\vec x)}
+ {\Gamma\vdash op(\vec x):C_b(R_{op}(\vec x,\nu))}
+ \ \Rule{CT\_AppOp$^{n}$}.
+\]
+$O_b=\Over{b}{\top}$，$U_b=\Under{b}{\top}$，
+$C_b(\phi)=\Over{b}{\phi}\sqcap\Under{b}{\phi}$，$C_c=C_b(\nu=c)$。
+前条件是该原语契约的类型检查义务；所有参数由同一 $\Gamma$ 提供，允许参数相关。
+结果 qualifier 声明所有参数依赖；固定这些参数后的结果集合恰好为 $R_{op}$ 的像。
+\Check{可靠性义务}{检查参数和返回值的基础类型、依赖良构、前条件下全定义及完整结果图。
+确定性构造和投影的图为等式；非确定性原语同时证明范围及 coverage。
+这沿用现有 \Rule{CT\_AppOp} 的 precise 契约设计。
+扩展证明须将现有单参数原语证明推广至参数向量。}
+\footnote{现有接口：\nolinkurl{ContextTyping/theories/PrimOpContext.v}，
+\texttt{primop\_sig}、\texttt{primop\_semantic\_ok}。
+现有实例：\nolinkurl{ContextTyping/theories/PrimOpConcreteContext.v}。
+\Rule{CT\_AppOp$^{n}$} 尚无 Rocq 构造子及可靠性证明。}
+
+\subsection{按依赖分组的 precise 类型}
+沿用 qualifier 的声明支持记号，定义
+\[
+ C_S^X:=\Over{b}{X.\{\nu\in S\}}\sqcap
+          \Under{b}{X.\{\nu\in S\}}.
+\]
+其中 $S$ 为本文例子使用的有限集合；$\nu\in S$ 展开为有限等式析取。
+这个记号在 qualifier 上声明 $X$；它使用已有 Over/Under 的 fiber 解释。
+对于全定义项，$C_S^X$ 要求每个实际出现的 $X$ 赋值对应的结果集合恰好为 $S$。
+$X.\{\tau\}$ 则是文稿提出的 whole-type dot，二者分别记录。
+\footnote{qualifier 的支持与已有 fiber 解释：\nolinkurl{ContextQualifier/theories/Qualifier.v}、
+\nolinkurl{Denotation/theories/TypeDenote.v}。
+本文使用与支持域文档\cite{dot}一致的声明支持记号。}
+
+\subsection{类型推导约定}
+\Rule{CT\_Var}、\Rule{CT\_Const}、\Rule{CT\_Sub}、\Rule{CT\_CtxSub}、
+\Rule{CT\_Let}、\Rule{CT\_LetD}、\Rule{CT\_Lam}、\Rule{CT\_LamD}、
+\Rule{CT\_AppFun}、\Rule{CT\_AppFunD}、\Rule{CT\_MatchBoth}、单分支规则及
+\Rule{CT\_Fix} 保持现有规则结构。
+每条规则的额外公共条件为上下文及类型良构、擦除类型正确、绑定变量新鲜。
+\[
+ \frac{\Gamma\vdash e:\tau\quad\Gamma\vdash\tau\le\tau'}
+ {\Gamma\vdash e:\tau'}\ \Rule{CT\_Sub},\qquad
+ \frac{\Gamma_2\vdash e:\tau\quad\Gamma_1\le_X\Gamma_2}
+ {\Gamma_1\vdash e:\tau}\ \Rule{CT\_CtxSub}.
+\]
+$X=\FV(e)\cup\FV(\tau)$；上下文子类型检查投影的资源见证及擦除类型一致性。
+类型子类型必须对所有具有前类型的项成立，不能只检查当前程序的一次执行。
+\[
+ \frac{\Gamma\vdash e_1:\tau_1\quad\Gamma,x:\tau_1\vdash e_2:\tau_2}
+ {\Gamma\vdash\mathsf{let}\ x=e_1\ \mathsf{in}\ e_2:\tau_2}\ \Rule{CT\_Let}
+\]
+\[
+ \frac{\Gamma_t\vdash p:C_{\mathsf{true}}\quad\Gamma_f\vdash p:C_{\mathsf{false}}
+       \quad\Gamma_t\vdash e_t:\tau_t\quad\Gamma_f\vdash e_f:\tau_f}
+ {\Gamma_t\oplus\Gamma_f\vdash\mathsf{if}\ p\ \mathsf{then}\ e_t\ \mathsf{else}\ e_f:
+       \tau_t\oplus\tau_f}\ \Rule{CT\_MatchBoth}
+\]
+本节的推导树对已列出的扩展数据与原语取实例；Rocq 实现状态与书面推导状态分别说明。
+\footnote{上述现有规则定义：\nolinkurl{ContextTyping/theories/Typing.v}；
+可靠性：\nolinkurl{ContextTyping/theories/Soundness.v}，\texttt{Fundamental}。
+本文新增的 Core 实例尚未作为 Rocq 定理编译。}

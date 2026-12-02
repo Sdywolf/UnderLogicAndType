@@ -1,0 +1,316 @@
+\documentclass[UTF8,a4paper,11pt,fontset=fandol]{ctexart}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,stmaryrd,mathtools}
+\usepackage{xcolor,hyperref,xurl,listings,booktabs,tabularx}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
+\setlength{\emergencystretch}{3em}
+\lstset{basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,breaklines=true,frame=single}
+\newcommand{\Den}[1]{\llbracket#1\rrbracket}
+\newcommand{\dom}{\operatorname{dom}}
+\newcommand{\FV}{\operatorname{FV}}
+\newcommand{\Fib}{\operatorname{Fib}}
+\newcommand{\Over}[2]{\{\nu:#1\mid#2\}}
+\newcommand{\Under}[2]{[\nu:#1\mid#2]}
+\newcommand{\Supp}[1]{\{#1.\{\top\}\}}
+\newcommand{\pending}{\footnote{本命题给出书面语义证明；对应扩展尚无 Rocq 定义及证明文件。}}
+\newcommand{\Rule}[1]{\textnormal{#1}}
+\newcommand{\Step}[2]{\par\medskip\noindent\textbf{#1}\quad\Rule{#2}\par\nopagebreak}
+\renewcommand{\Check}[2]{\par\noindent\textbf{额外条件（#1）：}#2\par}
+\theoremstyle{definition}
+\newtheorem{definition}{定义}[section]
+\newtheorem{proposition}[definition]{命题}
+\title{Context Separation：语义、局部推导规则与程序用例}
+\author{}
+\date{2026年11月5日}
+\begin{document}
+\maketitle
+
+\section{类型语法与声明支持}
+本节及资源语义部分定义拟议的资源结果扩展；程序例子翻译到函数式 Core Language，
+并用现有 context type 规则及明确列出的纯原语扩展逐项推导。
+沿用 Context Types 论文\cite{context}和支持域文档\cite{dot}的记号：
+\begin{align*}
+ \tau::={}&\Over{b}{\phi}\mid\Under{b}{\phi}\mid\tau\sqcap\tau\mid\tau\oplus\tau
+ \mid x:\tau\to\tau\mid x:\tau-\!\ast\tau\mid\Box\tau,\\
+ \Gamma::={}&\varnothing\mid x:\tau\mid\Gamma,\Gamma\mid\Gamma\ast\Gamma\mid\Gamma\oplus\Gamma,\\
+ \rho::={}&\{\Gamma\}\mid\rho\ast\rho,\qquad
+ \tau::=\cdots\mid\{\nu:b\mid\rho\}\mid X.\{\tau\}.
+\end{align*}
+资源结果和类型层 dot 为文稿扩展；$\nu$ 绑定返回值。支持域资源缩写为
+\[
+ \Supp{X}:=\{\Gamma_X\},\qquad
+ \Gamma_X:=\mathop{,}_{x\in X}x:\Over{\Sigma(x)}{\top}.
+\]
+$\FV$ 表示声明支持；对程序项，它是通常的自由变量集合。
+\begin{align*}
+ \FV(X.\{\phi\})&=X\cup\FV(\phi),\\
+ \FV(\Over{b}{\phi})=\FV(\Under{b}{\phi})&=\FV(\phi)\setminus\{\nu\},\\
+ \FV(\tau_1\sqcap\tau_2)=\FV(\tau_1\oplus\tau_2)&=\FV(\tau_1)\cup\FV(\tau_2),\\
+ \FV(x:\tau_1\to\tau_2)=\FV(x:\tau_1-\!\ast\tau_2)
+ &=\FV(\tau_1)\cup(\FV(\tau_2)\setminus\{x\}),\\
+ \FV(\Box\tau)&=\FV(\tau),\qquad \FV(X.\{\tau\})=X\cup\FV(\tau),\\
+ \FV(\varnothing)&=\varnothing,\qquad \FV(x:\tau)=\{x\}\cup\FV(\tau),\\
+ \FV(\Gamma_1,\Gamma_2)=\FV(\Gamma_1\ast\Gamma_2)
+ =\FV(\Gamma_1\oplus\Gamma_2)&=\FV(\Gamma_1)\cup\FV(\Gamma_2),\\
+ \FV(\{\Gamma\})&=\FV(\Gamma),\\
+ \FV(\rho_1\ast\rho_2)&=\FV(\rho_1)\cup\FV(\rho_2),\\
+ \FV(\{\nu:b\mid\rho\})&=\FV(\rho)\setminus\{\nu\}.
+\end{align*}
+上下文绑定名称属于资源观察。故 $\FV(x:\Over{\mathsf{int}}{\nu=l})=\{x,l\}$，
+$\FV(\Supp{X})=X$；dot 声明的支持在谓词为 $\top$ 时仍须保留。
+
+\section{Denotational Semantics}
+Capability $r$ 是非空、具有统一变量域的 assignment 集合。对 $X\subseteq\dom(r)$，
+\begin{align*}
+ r|_X&:=\{\sigma|_X\mid\sigma\in r\},\\
+ r_1\sqsubseteq r_2&\Longleftrightarrow
+ \dom(r_1)\subseteq\dom(r_2)\land r_1=r_2|_{\dom(r_1)},\\
+ r_1\times r_2&:=\{\sigma_1\cup\sigma_2\mid\sigma_i\in r_i\},\\
+ r\models P\ast Q&\Longleftrightarrow
+ \exists r_1,r_2.\ r_1\times r_2\sqsubseteq r\land r_1\models P\land r_2\models Q.
+\end{align*}
+本文的资源乘积要求两侧变量域不相交。资源类型组合还要求
+$\dom(r_i)=\FV(\rho_i)$ 及 $\FV(\rho_1)\cap\FV(\rho_2)=\varnothing$。
+嵌入 $\{\Gamma\}$ 在 $r|_{\FV(\Gamma)}$ 上检查上下文解释。
+\footnote{代数定义：\nolinkurl{ContextAlgebra/theories/ResourceAlgebra.v}，
+\texttt{rawA\_product}、\texttt{resA\_product}；分离解释：
+\nolinkurl{ContextLogic/theories/FormulaSemantics.v}，\texttt{FStar}。
+资源嵌入见 \nolinkurl{notes/context-types-in-resource-types.tex}，尚无对应 Rocq 实现。
+相对路径均以 \nolinkurl{/home/sdywolf/Project/UnderLogicAndType} 为根目录。}
+
+\begin{proposition}[分离与执行重组]\label{prop:rectangle}
+若 $X\cap Y=\varnothing$，$X\cup Y\subseteq\dom(r)$，则
+\begin{align*}
+ r\models\Den{\Supp{X}\ast\Supp{Y}}
+ &\Longleftrightarrow r|_{X\cup Y}=r|_X\times r|_Y\\
+ &\Longleftrightarrow\forall\sigma_1,\sigma_2\in r.\ \exists\sigma_3\in r.\
+ \sigma_3|_X=\sigma_1|_X\land\sigma_3|_Y=\sigma_2|_Y.
+\end{align*}
+\pending
+\end{proposition}
+\begin{proof}
+对分离见证的乘积分别投影，得到两个因子 $r|_X,r|_Y$。反向选择这两个因子。
+乘积等式的反向包含恰好要求每一对边缘取值具有共同来源 $\sigma_3$。
+\end{proof}
+
+对纯程序及新鲜结果变量 $\nu$，定义
+\begin{align*}
+ R_e(r)&:=\{\sigma[\nu\mapsto v]\mid\sigma\in r,\ \sigma(e)\hookrightarrow^*v\},\\
+ r\models\Den{\{\nu:b\mid\rho\}}e
+ &\Longleftrightarrow R_e(r)\models\Den{\rho},\\
+ \Gamma\models e:\tau
+ &\Longleftrightarrow\forall r.\ r\models\Den{\Gamma}\Rightarrow r\models\Den{\tau}e.
+\end{align*}
+结果类型隐含：每个允许输入上的全部执行终止、返回值具有基础类型 $b$，$R_e$ 包含全部可能结果。
+本文观察允许输入及最终结果；概率、耗时、中间事件和调度需要额外观察语义。
+
+全局 GNI 及相关输入域上的 fiber GNI 分别为
+\begin{align*}
+ R_e(r)&\models\Den{\Supp{\{l,\nu\}}\ast\Supp{\{h\}}},\\
+ R_e(r)&\models\{l\}\triangleright
+ \Den{\Supp{\{\nu\}}\ast\Supp{\{h\}}}.
+\end{align*}
+后者要求每个实际出现的 $a$ 满足
+\[
+ \Fib(R_e(r),[l\mapsto a])|_{\{h,\nu\}}
+ =\Fib(R_e(r),[l\mapsto a])|_{\{h\}}
+ \times\Fib(R_e(r),[l\mapsto a])|_{\{\nu\}}.
+\]
+类型层 dot 的解释为 $\Den{X.\{\tau\}}e=X\triangleright\Den{\tau}e$。
+
+\begin{proposition}[确定性特例]
+对非空 $H,L$ 及全定义确定性 $f$，全局 GNI 等价于
+\[
+ \forall a_1,a_2\in H.\ \forall b\in L.\ f(a_1,b)=f(a_2,b).
+\]
+\pending
+\end{proposition}
+\begin{proof}
+将 $(b,f(a_1,b))$ 与秘密 $a_2$ 重组，确定性给出所需等式。
+反向用等式选择输入 $(a_2,b)$ 的执行作为见证。
+\end{proof}
+
+\section{类型规则与语义规则}
+\subsection{现有分离类型规则}
+公共前提：上下文及类型良构，绑定变量新鲜，基本类型擦除一致。
+\[
+ \frac{\Gamma_1\vdash e_1:\tau_1\quad\Gamma_2\ast(x:\tau_1)\vdash e_2:\tau_2}
+ {\Gamma_1\ast\Gamma_2\vdash\mathsf{let}\ x=e_1\ \mathsf{in}\ e_2:\tau_2}
+ \ \Rule{T-LetD}
+\]
+$x\notin\FV(\tau_2)$；第二个前提仅能使用其上下文及结果类型保留的信息。
+\footnote{定义：\nolinkurl{ContextTyping/theories/Typing.v}，\texttt{CT\_LetD}；
+证明：\nolinkurl{ContextTyping/theories/Soundness.v}，\texttt{fundamental\_letd\_case}。}
+\[
+ \frac{\Gamma\ast(x:\tau_1)\vdash e:\tau_2}
+ {\Gamma\vdash\lambda x.e:x:\tau_1-\!\ast\tau_2}\ \Rule{T-LamD}
+\]
+\footnote{定义：\nolinkurl{ContextTyping/theories/Typing.v}，\texttt{CT\_LamD}；
+证明：\nolinkurl{ContextTyping/theories/Soundness.v}，\texttt{fundamental\_lamd\_case}；
+辅助证明：\nolinkurl{ContextTyping/theories/SoundnessLam.v}。}
+\[
+ \frac{\Gamma_1\vdash v:x:\tau_1-\!\ast\tau_2\quad\Gamma_2\vdash y:\tau_1}
+ {\Gamma_1\ast\Gamma_2\vdash v\ y:\tau_2[y/x]}\ \Rule{T-AppFunD}
+\]
+$v$ 为函数值，$y$ 为变量，且
+$y\notin\FV(v)\cup\FV(\tau_1)\cup(\FV(\tau_2)\setminus\{x\})$。
+\footnote{定义：\nolinkurl{ContextTyping/theories/Typing.v}，\texttt{CT\_AppFunD}；
+证明：\nolinkurl{ContextTyping/theories/SoundnessApp.v}，\texttt{fundamental\_appd\_case}。
+总体定理：\nolinkurl{ContextTyping/theories/Soundness.v}，\texttt{Fundamental}。
+本文核对源码，未重新编译 Rocq 工程。}
+
+\subsection{资源结果的语义规则}
+\begin{definition}[计算局部性]
+设 $\dom(\sigma_X)=X$，$\dom(\sigma_Y)=Y$，$X\cap Y=\varnothing$。
+$e$ 对 $X$ 局部要求保持 $Y$ 的取值、全定义性，并满足
+\[
+ \{v\mid(\sigma_X\cup\sigma_Y)(e)\hookrightarrow^*v\}
+ =\{v\mid\sigma_X(e)\hookrightarrow^*v\}.
+\]
+\end{definition}
+\begin{proposition}[局部计算保留分离]\label{prop:frame}
+设 $e$ 对 $X$ 局部，$\dom(r_X)=X$、$\dom(r_Y)=Y$，$\nu\notin X\cup Y$。则
+\[
+ R_e(r_X\times r_Y)=R_e(r_X)\times r_Y.\tag{Locality}
+\]
+\[
+ \frac{R_e(r_X)\models\Den{\rho'}\quad r_Y\models\Den{\rho_Y}
+       \quad e\text{ 对 }X\text{ 局部}}
+ {R_e(r_X\times r_Y)\models\Den{\rho'\ast\rho_Y}}\ \Rule{R-Frame}
+\]
+侧条件：$X\cap Y=\varnothing$，$\FV(\rho')\subseteq X\cup\{\nu\}$，$\FV(\rho_Y)\subseteq Y$。
+\pending
+\end{proposition}
+\begin{proof}
+局部性使每个局部输入的每个可能结果都可以与任意 $\sigma_Y\in r_Y$ 组合，得到等式的两向包含。
+对满足各自规格的投影使用该等式，得到分离见证。
+\end{proof}
+
+\begin{proposition}[逐输入共同输出集合]\label{prop:image}
+令 $S\ne\varnothing$，$r_S=\{[\nu\mapsto v]\mid v\in S\}$。在全定义前提下，
+\[
+ \frac{\forall\sigma\in r.\ \{v\mid\sigma(e)\hookrightarrow^*v\}=S}
+ {R_e(r)=r\times r_S}\ \Rule{R-Image}.
+\]
+\pending
+\end{proposition}
+\begin{proof}
+固定输入的等式同时保证结果范围和完整 coverage。对全部输入取并集即得结论。
+\end{proof}
+若 $e$ 使用独立选择 $c\in C$ 返回 $g(\sigma,c)$，需要检查
+\[
+ \forall\sigma\in r.\ \forall c\in C.\ g(\sigma,c)\in S,\qquad
+ \forall\sigma\in r.\ \forall v\in S.\ \exists c\in C.\ g(\sigma,c)=v,
+\]
+并须先建立逐输入的生成器 coverage。
+结果独立性在投影掉内部选择 $c$ 后解释。
+
+\begin{proposition}[分支共同输出集合]\label{prop:branches}
+guard 将输入划分为 $r_t,r_f$。在每个非空分支均全定义的前提下，
+\[
+ \frac{R_{e_t}(r_t)=r_t\times r_S\quad R_{e_f}(r_f)=r_f\times r_S}
+ {R_{\mathsf{if}\ b\ \mathsf{then}\ e_t\ \mathsf{else}\ e_f}(r)=r\times r_S}
+ \ \Rule{R-Branches}.
+\]
+\pending
+\end{proposition}
+\begin{proof}
+$(r_t\times r_S)\cup(r_f\times r_S)=(r_t\cup r_f)\times r_S=r\times r_S$。
+空分支贡献空集合；共同输出集合必须相同。
+\end{proof}
+
+\subsection{纯语法 T-Frame 及 soundness}\label{sec:tframe}
+适用语言：纯 Core Language、按值替换的闭合环境、仅依赖显式参数的原语，
+无可变堆或外部共享状态。上下文依赖闭合：$\FV(\Gamma)=\dom(\Gamma)$。
+\begin{equation}\label{eq:tframe}
+ \frac{\Gamma\vdash e:\{\nu:b\mid\rho\}\quad
+       \FV(e)\subseteq\dom(\Gamma)\quad\FV(\rho)\subseteq\FV(\Gamma)\cup\{\nu\}}
+ {\Gamma\ast\Gamma_F\vdash e:\{\nu:b\mid\rho\ast\{\Gamma_F\}\}}
+ \ \Rule{T-Frame}
+\end{equation}
+额外语法条件：
+\[
+ \FV(\Gamma)\cap\FV(\Gamma_F)=\varnothing,\quad
+ \nu\notin\FV(\Gamma)\cup\FV(\Gamma_F),\quad\text{全部判断良构}.
+\]
+外围环境中实际被引用的绑定须加入相应支持；自由变量包含条件可以由类型判断良构性提供。
+\footnote{\textsc{T-Frame} 为新增的资源结果类型规则，尚无 Rocq 构造子。
+原生规则文件：\nolinkurl{ContextTyping/theories/Typing.v}。}
+
+\begin{proposition}[环境扩展不变性]\label{prop:fv-local}
+闭合值环境在 $\FV(e)\subseteq X$ 上一致，且 $X\cap Y=\varnothing$，则
+\[
+ (\sigma_X\cup\sigma_Y)(e)=\sigma_X(e).\tag{Substitution}
+\]
+两者的全部求值、结果及全定义性相同。
+\footnote{现有求值引理定义及证明：\nolinkurl{ContextBasicDenotation/theories/TermEval.v}，
+\texttt{tm\_eval\_in\_store\_restrict\_fv\_subset}、
+\texttt{tm\_eval\_in\_store\_agree\_on\_fv}。
+本文扩展的替换及全定义性定理尚无单独 Rocq 文件。}
+\end{proposition}
+\begin{proof}
+对项结构归纳：变量使用环境一致性，常量和原语标识保持不变，组合项使用归纳假设。
+绑定项采用避免捕获的代入。被代入的值闭合，额外绑定不会改变其内容。
+得到同一个闭合项，因此有限及无限执行相同。
+\end{proof}
+
+\begin{proposition}[T-Frame 的相对可靠性]\label{prop:tframe-sound}
+若式~\eqref{eq:tframe} 的语法条件成立，且
+$\Gamma\models e:\{\nu:b\mid\rho\}$，则
+\[
+ \Gamma\ast\Gamma_F\models e:\{\nu:b\mid\rho\ast\{\Gamma_F\}\}.
+\]
+\pending
+\end{proposition}
+\begin{proof}
+取 $r\models\Den{\Gamma\ast\Gamma_F}$，令 $X=\FV(\Gamma)$，$Y=\FV(\Gamma_F)$。
+逐步得到
+\begin{align*}
+ r_0:=r|_{X\cup Y}&=r_X\times r_F
+ &&[\text{分离上下文语义}],\\
+ r_X\models\Den{\Gamma},\quad r_F&\models\Den{\Gamma_F}
+ &&[\text{同上}],\\
+ R_e(r_X)&\models\Den{\rho}
+ &&[\text{类型前提语义有效}],\\
+ R_e(r_0)&=R_e(r_X)\times r_F
+ &&[\text{命题~\ref{prop:fv-local}，局部性}],\\
+ R_e(r_0)&\models\Den{\rho\ast\{\Gamma_F\}}
+ &&[\Rule{R-Frame}],\\
+ R_e(r)|_{X\cup Y\cup\{\nu\}}&=R_e(r_0)
+ &&[\text{命题~\ref{prop:fv-local}}].
+\end{align*}
+目标资源支持包含于 $X\cup Y\cup\{\nu\}$，故最后一个投影等式保持目标满足关系。
+局部类型前提保证全定义性及基础类型，环境扩展保持同一个闭合项，故完整结论成立。
+\end{proof}
+将此规则加入类型系统时，类型前提的语义有效性由归纳假设提供；其他扩展规则仍须分别证明可靠。
+
+\input{notes/context-separation-functional-core.tex}
+\input{notes/context-separation-example-derivations.tex}
+
+\begin{thebibliography}{9}
+\bibitem{context}\emph{Context Types: Bunched Modalities for Unifying Safety and Reachability}.
+Figure 2；Definitions 4.1、4.3、4.7、4.8；Section 5。
+\bibitem{dot}\emph{Fiber-Guided Support Refinement and Type Negation}，Sections 1--2。
+\bibitem{resource-note}\emph{Context Type 在 Resource Type 中的嵌入：用分离合取表达 GNI}.
+\nolinkurl{notes/context-types-in-resource-types.tex}。
+\bibitem{rhle-bench}RHLE benchmark repository.
+\url{https://github.com/rcdickerson/rhle-benchmarks}。
+版本 \nolinkurl{0a4e11eb0a0fe8656c91b319895a7ebeb3fa4d38}；
+\nolinkurl{gni/nondet-nonleak2.imp}、\nolinkurl{gni/denning1.imp}。
+\bibitem{forex-bench}ForEx benchmark repository.
+\url{https://github.com/ravenbeutner/ForEx}。
+版本 \nolinkurl{ecbcea64d3c25d56995d71ba86defd667d58235e}；
+\nolinkurl{benchmarks/hypa/p4_gni.txt}。
+\bibitem{hypra}\emph{Hypra: A Deductive Program Verifier for Hyper Hoare Logic}.
+OOPSLA 2024，Section 4.3、Figure 12。
+\url{https://dardinier.me/papers/OOPSLA24_Hypra.pdf}。
+\bibitem{rhtt}A. Nanevski, A. Banerjee, D. Garg.
+\emph{A Dependent Type Theory for Verification of Information Flow and Access Control Policies}.
+Examples 2.6、5.3，Figure 4。
+\url{https://people.mpi-sws.org/~dg/papers/toplas13.pdf}。
+\bibitem{structural}H. Gouni, F. Pfenning, J. Aldrich.
+\emph{Structural Information Flow: A Fresh Look at Types for Non-interference}.
+OOPSLA 2025，Section 3.2.2、Figure 9。
+\url{https://www.cs.cmu.edu/~fp/papers/oopsla25.pdf}。
+\end{thebibliography}
+\end{document}
