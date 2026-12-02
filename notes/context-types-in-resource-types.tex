@@ -1,0 +1,368 @@
+\documentclass[UTF8,a4paper,11pt,fontset=fandol]{ctexart}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,stmaryrd,xcolor,hyperref,xurl}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black}
+\setlength{\emergencystretch}{3em}
+\newcommand{\Den}[1]{\llbracket#1\rrbracket}
+\newcommand{\dom}{\operatorname{dom}}
+\newcommand{\FV}{\operatorname{FV}}
+\newcommand{\Atom}{\operatorname{Atom}}
+\newcommand{\Fib}{\operatorname{Fib}}
+\newcommand{\Over}[2]{\{\nu:#1\mid#2\}}
+\newcommand{\Under}[2]{[\nu:#1\mid#2]}
+\newcommand{\unproved}{\footnote{本文给出数学证明；该扩展的对应定理尚未在 Rocq 中定义和证明。}}
+\newtheorem{definition}{定义}[section]
+\newtheorem{proposition}[definition]{命题}
+\title{Context Type 在 Resource Type 中的嵌入\\\large 用分离合取表达 GNI}
+\author{}
+\date{2026年10月29日}
+\begin{document}
+\maketitle
+
+\section{类型语法与嵌入}
+
+Context Types 论文\cite{context}使用 $\tau$ 表示 context type，使用 $\Gamma$ 表示类型上下文。
+本文沿用其 Figure 2 的记号，并保留 Section 5 的 persistence：
+\begin{align*}
+ \tau::={}&\Over{b}{\phi}\mid\Under{b}{\phi}
+ \mid\tau\sqcap\tau\mid\tau\oplus\tau
+ \mid x:\tau\to\tau\mid x:\tau-\!\ast\tau\mid\Box\tau,\\
+ \Gamma::={}&\varnothing\mid x:\tau\mid\Gamma,\Gamma
+ \mid\Gamma\ast\Gamma\mid\Gamma\oplus\Gamma.
+\end{align*}
+本文提出 resource type 类别 $\rho$，允许其中嵌入含有 context type 的命名上下文：
+\begin{equation}\label{eq:syntax}
+ \rho::=\{\Gamma\}\mid\rho\ast\rho.
+\end{equation}
+于是 $\{x:\tau\}$ 是 resource type，内部的 $\tau$ 可以使用上述 context type 构造。
+命名绑定 $x:\tau$ 指定在 capability 中观察哪个程序变量。
+resource type 的外层花括号表示上下文嵌入；$\Over{b}{\phi}$ 的花括号表示 Over refinement。
+式~\eqref{eq:syntax} 是本文提出的语法扩展。
+
+令 $\Sigma$ 给出所有变量的基础类型，令 $\Gamma_X$ 为对有限变量集 $X$ 的全部绑定：
+\[
+ \Gamma_X:=\mathop{,}_{x\in X}x:\Over{\Sigma(x)}{\top}.
+\]
+绑定之间没有依赖，排列顺序任意。为表达支持域而不约束具体值，定义缩写
+\begin{equation}\label{eq:abbrev}
+ \{X.\{\top\}\}:=\{\Gamma_X\}.
+\end{equation}
+内部 $X.\{\top\}$ 使用支持域扩充文档\cite{dot}的 dot 记号，满足
+$\FV(X.\{\top\})=X$。式~\eqref{eq:abbrev} 给出该记号在 resource type 中的具体含义。
+对于单个变量写出 $X=\{l\}$ 或 $X=\{h\}$，得到提议中的形式：
+\begin{equation}\label{eq:lh}
+ \bigl\{\{l\}.\{\top\}\bigr\}
+ \ast
+ \bigl\{\{h\}.\{\top\}\bigr\}.
+\end{equation}
+其中 $\top$ 沿用论文的真命题记号。
+
+\section{Denotational Semantics}
+
+\subsection{Capability 与精确投影}
+
+沿用论文 Definition 4.1：$r$ 是非空环境集合，所有环境具有同一变量域。
+$r|_X$ 表示逐环境投影。论文中的 refinement 关系满足
+\begin{equation}\label{eq:projection}
+ r_1\sqsubseteq r_2
+ \quad\Longleftrightarrow\quad
+ \dom(r_1)\subseteq\dom(r_2)\ \land\ r_1=r_2|_{\dom(r_1)}.
+\end{equation}
+对兼容的 capability，Cartesian product 为
+\[
+ r_1\times r_2:=\{\sigma_1\cup\sigma_2\mid
+          \sigma_1\in r_1,\ \sigma_2\in r_2\}.
+\]
+本稿用不相交的观察域构造乘积，因而兼容性自动成立。
+逻辑层分离合取沿用论文 Definition 4.3：
+\begin{equation}\label{eq:star}
+ r\models P\ast Q\quad\Longleftrightarrow\quad
+ \exists r_1,r_2.\quad r_1\times r_2\sqsubseteq r
+       \land r_1\models P\land r_2\models Q.
+\end{equation}
+式~\eqref{eq:projection} 要求相关变量域上的全部投影精确一致，
+因此式~\eqref{eq:star} 中的乘积保存该投影内的全部组合。
+
+\subsection{Resource type 解释}
+
+设 $D(\rho)$ 为 resource type 声明的观察域。
+对 $\{\Gamma\}$，它包含 $\Gamma$ 的绑定变量及类型自由依赖；
+良构性要求所有变量均具有 $\Sigma$ 中给出的基础类型，且上下文按论文规则良构。
+定义
+\begin{align*}
+ D(\{\Gamma\})&:=\dom(\Gamma)\cup\FV(\Gamma),\\
+ D(\rho_1\ast\rho_2)&:=D(\rho_1)\cup D(\rho_2).
+\end{align*}
+在本稿的分离构造中要求 $D(\rho_1)\cap D(\rho_2)=\varnothing$。
+上下文解释 $\Den{\Gamma}_\Sigma$ 沿用论文 Definition 4.8。
+嵌入与资源组合的满足关系为
+\begin{align}
+ r\models\Den{\{\Gamma\}}_\Sigma
+ &\Longleftrightarrow
+ D(\{\Gamma\})\subseteq\dom(r)
+ \land r|_{D(\{\Gamma\})}\models\Den{\Gamma}_{\Sigma|_{D(\{\Gamma\})}},
+ \label{eq:embed}\\
+ r\models\Den{\rho_1\ast\rho_2}_\Sigma
+ &\Longleftrightarrow
+ \exists r_1,r_2.\quad
+ \dom(r_i)=D(\rho_i)\ (i=1,2)\nonumber\\
+ &\qquad\land r_1\times r_2\sqsubseteq r
+ \land r_1\models\Den{\rho_1}_\Sigma
+ \land r_2\models\Den{\rho_2}_\Sigma.
+ \label{eq:resource-star}
+\end{align}
+对闭合的命名上下文，式~\eqref{eq:embed} 直接在其观察投影上检查 context type。
+需要依赖变量的类型须将这些变量纳入同一侧的观察域。
+因此分离条件涉及完整依赖域。
+
+特别地，对基础类型正确的 capability，
+\begin{equation}\label{eq:top}
+ r\models\Den{\{X.\{\top\}\}}_\Sigma
+ \quad\Longleftrightarrow\quad X\subseteq\dom(r).
+\end{equation}
+该类型允许 $X$ 上任意非空取值集合；取值之间的组合要求由外层 $\ast$ 提供。
+
+\section{分离合取与 GNI}
+
+\subsection{执行重组性质}
+
+令 $L,H$ 为不相交的观察变量集合。$L$ 保存低安全级别的可观察行为，
+$H$ 保存高安全级别的输入。定义
+\begin{equation}\label{eq:gni}
+ \operatorname{GNI}_{L,H}(r)
+ \quad\Longleftrightarrow\quad
+ \forall\sigma_1,\sigma_2\in r.\ \exists\sigma_3\in r.\quad
+ \sigma_3|_L=\sigma_1|_L\land\sigma_3|_H=\sigma_2|_H.
+\end{equation}
+这要求任意已有低侧观察和任意已有高侧输入都能共同出现在某次执行中。
+其量词结构沿用 GNI 的执行重组定义\cite{hyper}。
+若变量保存完整事件序列，该式作用于相应的 trace 观察；
+若变量只保存输入和最终输出，该式表达这一观察范围内的 GNI。
+
+\begin{proposition}[Resource type 对 GNI 的刻画]\label{prop:gni}
+设 $L\cap H=\varnothing$，$L\cup H\subseteq\dom(r)$，且 $r$ 满足基础类型。
+则
+\begin{align}
+ r\models\Den{\{L.\{\top\}\}\ast\{H.\{\top\}\}}_\Sigma
+ &\Longleftrightarrow
+ r|_{L\cup H}=r|_L\times r|_H\label{eq:rectangle}\\
+ &\Longleftrightarrow\operatorname{GNI}_{L,H}(r).\nonumber
+\end{align}
+\unproved
+\end{proposition}
+\begin{proof}
+由资源乘积语义，存在域分别为 $L,H$ 的非空 $r_1,r_2$，使
+$r_1\times r_2=r|_{L\cup H}$。分别投影到 $L,H$，得到
+$r_1=r|_L$、$r_2=r|_H$。反向取这两个投影即可，两个支持域类型由式~\eqref{eq:top} 成立。
+
+投影 $r|_{L\cup H}$ 总包含于 $r|_L\times r|_H$。
+反向包含要求每一对低侧、高侧投影都能在 $r$ 中找到共同来源，
+恰好是式~\eqref{eq:gni} 的 $\sigma_3$。
+\end{proof}
+
+该证明也解释了式~\eqref{eq:lh} 的含义：当 $l$ 保存全部低侧观察、$h$ 保存秘密输入时，
+它要求 $r|_{\{l,h\}}=r|_{\{l\}}\times r|_{\{h\}}$。
+resource type 可以保留比 $\top$ 更丰富的 context type，
+从而同时约束两侧的功能性质、coverage 与它们之间的独立组合。
+
+\subsection{公开输入、秘密输入与返回值}
+
+沿用已有文档的程序变量约定：$l$ 是公开输入，$h$ 是秘密输入，$\nu$ 是返回值。
+令 $r$ 为完整执行关系在 $\{l,h,\nu\}$ 上的投影。
+此时低侧观察包括 $l$ 和 $\nu$，对应 resource type 为
+\begin{equation}\label{eq:program-type}
+ \bigl\{\{l,\nu\}.\{\top\}\bigr\}
+ \ast\bigl\{\{h\}.\{\top\}\bigr\}.
+\end{equation}
+其完整展开为
+\[
+ \forall\sigma_1,\sigma_2\in r.\ \exists\sigma_3\in r.\quad
+ \sigma_3(l)=\sigma_1(l)\ \land\
+ \sigma_3(\nu)=\sigma_1(\nu)\ \land\
+ \sigma_3(h)=\sigma_2(h).
+\]
+如果只在输入投影上检查式~\eqref{eq:lh}，得到的是输入 $l,h$ 的独立性；
+程序的安全规格还需要包含返回值这一可观察信息。
+
+\subsection{按公开输入形成 fiber}
+
+当允许的秘密输入集合依赖公开输入时，可以使用已有的 fiber 操作：
+\begin{equation}\label{eq:conditional}
+ r\models\{l\}\triangleright
+ \Den{\{\{\nu\}.\{\top\}\}\ast\{\{h\}.\{\top\}\}}_\Sigma.
+\end{equation}
+根据支持域扩充文档中的定义，它要求对每个实际出现的 $a$，
+\[
+ \Fib(r,[l\mapsto a])|_{\{h,\nu\}}
+ =\Fib(r,[l\mapsto a])|_{\{h\}}
+  \times\Fib(r,[l\mapsto a])|_{\{\nu\}}.
+\]
+这里秘密输入的重新组合限于同一个公开输入 fiber。
+若输入的允许域为 Cartesian product，且每个允许输入至少有一次完整执行，
+则各个 $l$ 的 fiber 具有相同秘密输入投影，式~\eqref{eq:conditional} 与
+式~\eqref{eq:program-type} 等价。
+对于一般相关输入域，式~\eqref{eq:conditional} 表达相对于该输入策略的条件独立性。
+
+\section{程序实例与 coverage}
+
+\subsection{返回资源规格的函数类型}
+
+令 $B:=\{\mathsf{false},\mathsf{true}\}$，并沿用论文的 Under refinement：
+\[
+ U:=\Under{\mathsf{bool}}{\top}.
+\]
+为将资源规格置于完整函数类型的返回位置，扩展 refinement 的谓词位置，允许写作
+\[
+ \tau::=\cdots\mid\{\nu:b\mid\rho\}.
+\]
+其中 $\nu$ 绑定返回值，$\rho$ 是式~\eqref{eq:syntax} 的 resource type，
+可以引用形参及 $\nu$；其基础类型擦除为 $b$。
+该形式是本文对返回类型的扩展，普通 qualifier refinement 的解释保持原定义。
+
+对输入 capability $r$，令完整结果关系为
+\[
+ R_e(r):=\{\sigma[\nu\mapsto v]\mid
+             \sigma\in r,\ \sigma(e)\hookrightarrow^{*}v\},
+\]
+其中 $\hookrightarrow^{*}$ 沿用论文的求值记号。
+要求所有输入均终止且具有正确基础类型，并包含每个输入下全部可能的返回值。
+定义结果资源 refinement 的解释：
+\begin{equation}\label{eq:result-resource}
+ r\models\Den{\{\nu:b\mid\rho\}}_\Sigma e
+ \quad\Longleftrightarrow\quad
+ R_e(r)\models\Den{\rho}_{\Sigma,\nu:b},
+\end{equation}
+其中全定义及基础类型 guard 隐含于左侧。
+这使返回规格可以同时观察输入和输出之间的关系。
+
+记
+\[
+ \rho_{\mathrm{GNI}}:=
+ \bigl\{\{l,\nu\}.\{\top\}\bigr\}
+ \ast\bigl\{\{h\}.\{\top\}\bigr\}.
+\]
+两个布尔参数的完整目标函数类型为
+\begin{equation}\label{eq:function-type}
+ h:U\to l:U-\!\ast
+       \{\nu:\mathsf{bool}\mid\rho_{\mathrm{GNI}}\}.
+\end{equation}
+第一个参数的 Under 类型要求秘密输入覆盖 $B$；第二个参数的 Under 类型要求公开输入覆盖 $B$。
+$l$ 前的 $-\!\ast$ 要求它与包含 $h$ 的 capability 独立组合，
+因此输入在 $\{h,l\}$ 上的投影恰好为全部 $B\times B$。
+函数箭头沿用论文的 dependent arrow 与 separating arrow，返回位置使用式~\eqref{eq:result-resource}。
+
+对于本文的闭合函数 $f$，式~\eqref{eq:function-type} 的语义具体为
+\begin{align*}
+ R_f&:=\{[h\mapsto a,l\mapsto b,\nu\mapsto c]\mid
+          a,b\in B,\ f\ a\ b\hookrightarrow^{*}c\},\\
+ f&\models\Den{h:U\to l:U-\!\ast
+       \{\nu:\mathsf{bool}\mid\rho_{\mathrm{GNI}}\}}\\
+ &\qquad\Longleftrightarrow
+ R_f|_{\{l,\nu,h\}}=R_f|_{\{l,\nu\}}\times R_f|_{\{h\}},
+\end{align*}
+并要求函数在全部布尔输入上终止、全部返回值均为布尔值。
+
+\subsection{满足 GNI 的非确定性函数}
+
+使用论文 Section 5 的布尔生成器 $\mathsf{genbool}$，定义闭合函数
+\begin{equation}\label{eq:secure-function}
+ \mathsf{secure}:=
+ \lambda h:\mathsf{bool}.\ \lambda l:\mathsf{bool}.\ \mathsf{genbool}\ ().
+\end{equation}
+生成器允许返回两个布尔值，且每次调用均终止。因此对任意 $a,b\in B$，
+\[
+ \{c\mid\mathsf{secure}\ a\ b\hookrightarrow^{*}c\}=B.
+\]
+它具有完整函数规格
+\[
+ \mathsf{secure}\models
+ \Den{h:U\to l:U-\!\ast
+ \{\nu:\mathsf{bool}\mid
+    \{\{l,\nu\}.\{\top\}\}\ast\{\{h\}.\{\top\}\}\}}.
+\]
+这里 $\models$ 表示本文所定义的语义函数规格；程序级 typing derivation 需要相应的类型规则。
+其完整结果关系为
+\[
+ R_{\mathsf{secure}}=
+ \{[h\mapsto a,l\mapsto b,\nu\mapsto c]\mid a,b,c\in B\}.
+\]
+两个投影的 Cartesian product 恰好恢复这个关系，因而满足目标类型。
+固定任意公开输入 $l=b$ 后，投影到 $\{h,\nu\}$ 得到
+\[
+ r=\{[h\mapsto a,\nu\mapsto c]\mid a,c\in B\}.
+\]
+它满足 $\{\{\nu\}.\{\top\}\}\ast\{\{h\}.\{\top\}\}$，
+因为每个秘密值都可以与每个已有输出共同出现。
+这里无需要求输出 persistent。
+
+\subsection{返回秘密的函数}
+
+定义闭合函数
+\[
+ \mathsf{leak}:=
+ \lambda h:\mathsf{bool}.\ \lambda l:\mathsf{bool}.\ h.
+\]
+它具有完整的功能规格
+\[
+ \mathsf{leak}\models
+ \Den{h:U\to l:U-\!\ast\Over{\mathsf{bool}}{\nu=h}}.
+\]
+其完整结果关系为
+\[
+ R_{\mathsf{leak}}=
+ \{[h\mapsto a,l\mapsto b,\nu\mapsto a]\mid a,b\in B\}.
+\]
+它不满足式~\eqref{eq:function-type} 的 GNI 函数规格。
+固定任意公开输入后，秘密与返回值的关系为
+\[
+ r=\{[h\mapsto\mathsf{false},\nu\mapsto\mathsf{false}],
+       [h\mapsto\mathsf{true},\nu\mapsto\mathsf{true}]\}.
+\]
+两个边缘投影的乘积包含四种组合，实际关系只有两种，故目标 resource type 不成立。
+取低侧输出 $\mathsf{false}$ 与秘密输入 $\mathsf{true}$，便无法找到式~\eqref{eq:gni} 的见证执行。
+
+资源类型始终相对于给定的 $r$ 解释。用于程序验证时，$r$ 必须包含所声明观察范围内的
+完整执行关系，并覆盖允许输入。若只收集返回秘密程序的
+$[h\mapsto\mathsf{false},\nu\mapsto\mathsf{false}]$，
+这个 singleton 也满足乘积等式，但它只证明这一受限关系的 GNI。
+
+对全定义确定性函数 $f$ 和输入域 $H\times L$，完整关系为
+\[
+ r_f:=\{[h\mapsto a,l\mapsto b,\nu\mapsto f(a,b)]\mid a\in H,b\in L\}.
+\]
+\begin{proposition}[确定性程序的特例]
+对非空 $H,L$，$r_f$ 满足式~\eqref{eq:program-type} 当且仅当
+\[
+ \forall a_1,a_2\in H.\ \forall b\in L.\quad f(a_1,b)=f(a_2,b).
+\]
+\unproved
+\end{proposition}
+\begin{proof}
+乘积性质将输出 $f(a_1,b)$ 与秘密 $a_2$ 重组为一条输入为 $(a_2,b)$ 的执行。
+确定性迫使该输出等于 $f(a_2,b)$。反向使用该等式为任意重组选择输入 $(a_2,b)$ 的执行即可。
+\end{proof}
+
+\section{语义基础与形式化范围}
+
+本文的 $\{\Gamma\}$ 将论文已有的上下文解释提供为可嵌入的 resource type，
+并在 resource type 中显式组合不同观察域。GNI 所需的执行重组条件来自论文已有的
+Cartesian product 和精确投影关系。
+完整的高阶类型良构、类型推导及程序级 soundness 需要针对该扩展建立。
+本文的命题仅证明所给资源语义下的 GNI 刻画与确定性特例。
+\footnote{原有 context type 语法：
+\nolinkurl{ContextTypeLanguage/theories/Syntax.v}；类型及上下文解释：
+\nolinkurl{Denotation/theories/TypeDenote.v}；逻辑层分离合取的解释：
+\nolinkurl{ContextLogic/theories/FormulaSemantics.v} 中的 \texttt{FStar} 分支。
+这些文件位于仓库 \nolinkurl{/home/sdywolf/Project/UnderLogicAndType}。
+本文 resource type 嵌入与 GNI 命题尚无对应的 Rocq 实现。}
+
+\begin{thebibliography}{9}
+\bibitem{context}\emph{Context Types: Bunched Modalities for Unifying Safety and Reachability}.
+Figure 2；Definitions 4.1、4.3、4.7、4.8；Section 5。
+\bibitem{dot}\emph{Fiber-Guided Support Refinement and Type Negation}.
+Sections 1--2：支持域扩充 $X.\{\phi\}$ 与 fiber 操作 $X\triangleright P$。
+\bibitem{hyper}Michael R. Clarkson and Fred B. Schneider.
+\emph{Hyperproperties}. Journal of Computer Security 18 (2010), 1157--1210.
+Section 2.3，式 (2.5)：GNI 的执行重组定义。
+\end{thebibliography}
+\end{document}

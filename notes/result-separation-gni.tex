@@ -1,0 +1,792 @@
+\documentclass[UTF8,a4paper,11pt,fontset=fandol]{ctexart}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,stmaryrd,mathtools}
+\usepackage{xcolor,hyperref,xurl,listings,booktabs,tabularx}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
+\setlength{\emergencystretch}{3em}
+\lstset{basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,
+  breaklines=true,frame=single}
+\newcommand{\Den}[1]{\llbracket#1\rrbracket}
+\newcommand{\FV}{\operatorname{FV}}
+\newcommand{\dom}{\operatorname{dom}}
+\newcommand{\Fib}{\operatorname{Fiber}}
+\newcommand{\Atom}{\operatorname{Atom}}
+\newcommand{\Over}[2]{\{\nu:#1\mid#2\}}
+\newcommand{\Under}[2]{[\nu:#1\mid#2]}
+\newcommand{\Sep}[2]{\mathop{\ast}\nolimits_{#1}\{#2\}}
+\newcommand{\typedot}[2]{#1.\{#2\}}
+\newcommand{\Pad}[2]{#1.\{#2\}}
+\newcommand{\Rule}[1]{\textnormal{\textsc{#1}}}
+\newcommand{\pending}{\footnote{本命题的书面证明见正文。新增类型构造及相应定理尚未加入 Rocq，当前没有对应的实现或证明文件。}}
+\theoremstyle{definition}
+\newtheorem{definition}{定义}[section]
+\newtheorem{proposition}[definition]{命题}
+\newtheorem{theorem}[definition]{定理}
+\title{Context Types 中的结果分离类型与 GNI}
+\author{}
+\date{2026年11月11日}
+\begin{document}
+\maketitle
+
+\section{基础系统与类型语法}
+
+本文以 Context Types 的类型语法、上下文组合和非确定性类型解释为基础
+\cite[Figure~2；Definitions~4.1--4.3、4.7--4.8；Section~5.2]{context}，
+使用支持域文档的 qualifier-dot 和 fiber \cite[Sections~1--2]{support}。
+类型层面的 fiber 沿用 NI 文稿的 $\typedot{X}{\tau}$ 及其解释 \cite{ni}。
+程序采用论文的纯函数式语言 $\lambda C^{+}$；所有类型判断继承基础类型正确、
+绑定良构和全定义性条件。结果观察包含全部可能返回值。
+
+\subsection{原有构造}
+沿用论文的 $\nu$ 结果绑定，以及 $\to$、$-\!\ast$、$\sqcap$、$\oplus$、$\Box$，
+并保留已有的 fiber 类型：
+\[
+\begin{aligned}
+\tau_0::={}&\Over{b}{\phi}\mid\Under{b}{\phi}
+ \mid\tau_0\sqcap\tau_0\mid\tau_0\oplus\tau_0\\
+ &\mid x:\tau_0\to\tau_0
+ \mid x:\tau_0-\!\ast\tau_0\mid\Box\tau_0
+ \mid\typedot{X}{\tau_0},\\
+\Gamma::={}&\varnothing\mid x:\tau
+ \mid\Gamma,\Gamma\mid\Gamma\ast\Gamma\mid\Gamma\oplus\Gamma.
+\end{aligned}
+\]
+记 $O_b:=\Over{b}{\top}$。
+其中 qualifier 是具有有限声明支持的谓词，原有 dot 满足
+\[
+\FV(\Pad{X}{\phi})=X\cup\FV(\phi),\qquad
+\sigma\models\Pad{X}{\phi}
+\Longleftrightarrow
+\sigma|_{\FV(\phi)}\models\phi,
+\]
+前提为 $X\cup\FV(\phi)\subseteq\dom(\sigma)$。
+类型层面的 $\typedot{X}{\tau}$ 在每个固定 $X$ 的 fiber 中检查完整内部类型。
+其擦除和支持为
+\[
+ \lfloor\typedot{X}{\tau}\rfloor=\lfloor\tau\rfloor,\qquad
+ \FV(\typedot{X}{\tau})=X\cup\FV(\tau).
+\]
+
+\subsection{唯一新增的类型构造}
+\begin{definition}[结果分离类型]
+在原有类型语法中增加一个构造：
+\[
+ \boxed{\tau::=\text{原有构造}\mid\Sep{X}{\tau}.}
+\]
+$X$ 是已绑定变量的有限集合；$\Sep{X}{\tau}$ 要求返回结果满足 $\tau$，
+且返回值与 $X$ 中变量的联合取值分离。
+一元星号的下标 $X$ 指定分离对象，花括号内给出结果的内部类型。
+二元星号 $\Gamma_1*\Gamma_2$ 继续表示上下文的分离组合。
+\end{definition}
+
+擦除、支持及良构规则为
+\[
+ \lfloor\Sep{X}{\tau}\rfloor=\lfloor\tau\rfloor,\qquad
+ \FV(\Sep{X}{\tau})=X\cup\FV(\tau),
+\]
+\[
+ \frac{\Sigma\vdash_{\mathrm{WF}}\tau\qquad X\subseteq\dom(\Sigma)}
+      {\Sigma\vdash_{\mathrm{WF}}\Sep{X}{\tau}}
+ \quad\Rule{WF-ResultSep}.
+\]
+结果变量由解释引入，保持 $\nu\notin X$。
+索引 $X$ 属于类型的显式观察信息；即使内部 $\tau=O_b$，也必须保留 $X$。
+
+\begin{definition}[closure 缩写]
+在一个函数的结果接口处，设其声明的 closure 支持域为 $C$，定义
+\[
+ \ast\{\tau\}\ :=\ \Sep{C}{\tau}.
+\]
+$C$ 在该接口的词法作用域中确定。展开后的类型保留显式索引，
+后续 let 绑定不会改变 $C$。例如 $\lambda h.\lambda l.e$ 的内层接口
+可指定 $C=\{h\}$，此时 $\ast\{O_b\}=\Sep{\{h\}}{O_b}$。
+当前参数 $l$ 不属于该指定的 closure 支持域。
+\end{definition}
+
+新增构造无需增加资源类型语法或新的逻辑连接词。
+原有 Under 和 precise 类型仍然可以用于局部原语契约；
+GNI 接口本身使用 $O_b$。
+
+\subsection{绑定、替换与支持条件}
+对捕获避免的变量替换，定义
+\[
+ (\Sep{X}{\tau})[x\mapsto y]
+ =
+ \Sep{X[x\mapsto y]}{\tau[x\mapsto y]},
+\quad
+X[x\mapsto y]=
+\begin{cases}
+(X\setminus\{x\})\cup\{y\},&x\in X,\\
+X,&x\notin X.
+\end{cases}
+\]
+opening 和重命名同时作用于索引和内部类型。
+将某个变量统一替换为闭合值时，该索引成为常量观察，可从索引中删除。
+集合语义始终在完整输入资源上检查分离；逐 assignment 求值时不会删除待比较的索引。
+本文的函数应用采用变量实参；常量及复合实参按原语言的 let 形式绑定。
+开放函数值的一般代入涉及值的观察与其自由变量的观察之间的区别，
+本文的推导仅使用上述变量实参形式。\footnote{仓库的变量实参规则：
+\nolinkurl{ContextTyping/theories/Typing.v}，\texttt{CT\_AppFun}、
+\texttt{CT\_AppFunD}。新增索引的 opening、替换及支持引理尚无 Rocq 定义和证明。}
+
+\section{Denotational Semantics}
+
+\subsection{输入资源与完整结果资源}
+沿用论文的 capability $r$：非空且所有 assignment 具有相同变量域。
+投影和资源序为
+\[
+ r|_X=\{\sigma|_X\mid\sigma\in r\},\qquad
+ r_1\sqsubseteq r_2
+ \Longleftrightarrow
+ \dom(r_1)\subseteq\dom(r_2)\land
+ r_1=r_2|_{\dom(r_1)}.
+\]
+当两侧 assignment 相容时，
+$r_1\times r_2=\{\sigma_1\cup\sigma_2\mid\sigma_i\in r_i\}$。
+本文的结果分离公式使用域互不相交的 $X$ 和 $\{\nu\}$。
+
+对新鲜 $\nu$，定义
+\[
+ R_e(r):=
+ \{\sigma[\nu\mapsto v]\mid
+   \sigma\in r,\ \sigma(e)\hookrightarrow^*v\}.
+\]
+它保存输入与全部可能输出的对应。全定义性保证
+$R_e(r)|_{\dom(r)}=r$。
+概率、耗时和中间事件不属于本文的观察。
+
+\subsection{公共定义：完整结果 fiber 族}
+\begin{definition}[按输入观察索引的结果族]\label{def:result-fibers}
+设 $X\subseteq\dom(r)$ 且 $\nu\notin\dom(r)$。对于 $a\in r|_X$，定义
+\[
+ \Fib(r,X,a):=\{\sigma\in r\mid\sigma|_X=a\}.
+\]
+\[
+ \boxed{\begin{aligned}
+ \Fib(R_e(r),X,a)
+ &=\{\sigma[\nu\mapsto v]\mid
+ \sigma\in r,\ \sigma|_X=a,\ \sigma(e)\hookrightarrow^*v\}.
+ \end{aligned}}
+\]
+对于每个实际出现的 $X$ 赋值 $a$，$\Fib(R_e(r),X,a)$
+同时保存满足该赋值的输入环境和所有可能返回值。
+\end{definition}
+这个公共定义只复合已有的 $\Fib$ 和 $R_e$。
+类型可以通过输入投影检查 fiber 中的性质，也可以通过结果投影比较不同 fiber。
+
+\begin{proposition}[fiber 与完整求值结果]\label{prop:fiber-image}
+在上述前提及全定义性条件下，
+\[
+ \boxed{\Fib(R_e(r),X,a)=R_e(\Fib(r,X,a)),}
+\]
+\[
+ \Fib(R_e(r),X,a)|_{\dom(r)}=\Fib(r,X,a),
+\]
+\[
+ \bigcup_{a\in r|_X}\Fib(R_e(r),X,a)=R_e(r).
+\]
+\pending
+\end{proposition}
+\begin{proof}
+$\sigma[\nu\mapsto v]$ 属于两侧，当且仅当
+$\sigma\in r$、$\sigma|_X=a$ 且 $\sigma(e)\hookrightarrow^*v$。
+全定义性保证每个 $\sigma\in\Fib(r,X,a)$ 至少出现一次，
+故输入投影恢复 $\Fib(r,X,a)$。
+每个输入都属于其唯一的 $X$ fiber，故对该族取并集恢复完整结果。
+\end{proof}
+
+\subsection{用公共定义解释 fiber 类型}
+\begin{definition}[类型层面的 dot]\label{def:fiber-type}
+保留已有的解释
+\[
+ \Den{\typedot{X}{\tau}}_\Sigma e
+ :=X\triangleright\bigl(\Den{\tau}_\Sigma e\bigr).
+\]
+由命题~\ref{prop:fiber-image}，它通过同一结果族写成
+\[
+\boxed{\begin{aligned}
+r\models\Den{\typedot{X}{\tau}}_\Sigma e
+\Longleftrightarrow
+\forall a\in r|_X.\quad
+\Fib(R_e(r),X,a)|_{\dom(r)}
+\models a\bigl(\Den{\tau}_\Sigma e\bigr).
+\end{aligned}}
+\]
+\end{definition}
+代入 $a$ 作用于整个内部公式，包含程序项、类型、guard 和嵌套索引。
+该式使用完整结果族的输入投影 $\Fib(r,X,a)$；内部类型可以继续观察输入与结果的关系。
+\footnote{已有结果类型原型：
+\nolinkurl{ContextTyping/theories/FiberResult.v} 的
+\texttt{RTObserve}、\texttt{fiber\_result\_denote}；
+逻辑层使用 \texttt{FFibVars}。
+程序项级的完整类型解释见
+\nolinkurl{notes/noninterference-type-review.tex}，
+\texttt{eq:observe-denote}。}
+
+\subsection{用公共定义解释结果分离类型}
+\begin{definition}[结果分离的集合解释]\label{def:sep}
+\[
+\boxed{\begin{aligned}
+r\models\Den{\Sep{X}{\tau}}_\Sigma e
+\Longleftrightarrow{}&
+r\models\Den{\tau}_\Sigma e\\
+&{}\land\forall a\in r|_X.\quad
+\Fib(R_e(r),X,a)|_{\{\nu\}}
+=R_e(r)|_{\{\nu\}}.
+\end{aligned}}
+\]
+其中 $X\cup\FV(e)\subseteq\dom(\Sigma)\subseteq\dom(r)$，
+$\nu$ 对输入资源、类型和程序均新鲜，原有 guard 条件继续成立。
+\end{definition}
+这个定义允许任意非空输出集合。它检查每个出现的 $X$ 赋值与每个出现的输出
+具有共同执行见证；内部类型的其他自由变量不自动加入分离索引。
+
+\begin{proposition}[fiber 输出一致与乘积分离]\label{prop:fiber-sep}
+定义~\ref{def:sep} 的第二项等价于
+\begin{equation}\label{eq:sep-product}
+ R_e(r)|_{X\cup\{\nu\}}=r|_X\times R_e(r)|_{\{\nu\}}.
+\end{equation}
+\pending
+\end{proposition}
+\begin{proof}
+每个结果 fiber 的输出投影都包含于完整结果的输出投影。
+若每个 fiber 还包含全部输出，则任取 $a\in r|_X$ 与输出绑定
+$[\nu\mapsto v]\in R_e(r)|_{\{\nu\}}$，都有对应的执行见证，
+从而得到乘积等式。反向对乘积等式固定任意 $a$，
+得到该 fiber 恰好包含完整输出投影。
+\end{proof}
+
+两种类型共用完整结果资源的 fiber $\Fib(R_e(r),X,a)$，
+并分别规定内部类型的检查范围：
+$\typedot{X}{\tau}$ 在每个 $\Fib(r,X,a)$ 上检查代入后的 $\tau$；
+$\Sep{X}{\tau}$ 在整个 $r$ 上检查 $\tau$，同时比较各 fiber 的输出。
+例如取
+\[
+ r=\{[x\mapsto0,y\mapsto0],[x\mapsto1,y\mapsto1]\},\quad
+ e=0,\quad
+ \tau=\Box\Over{\mathsf{nat}}{y=y}.
+\]
+每个 $x$ fiber 都满足 $\tau$，输出投影均为 $\{[\nu\mapsto0]\}$。
+整个 $r$ 上的 $y$ 随输入变化，违反 $\tau$ 的 persistence 要求。
+因此 $\typedot{\{x\}}{\tau}$ 成立，$\Sep{\{x\}}{\tau}$ 不成立；
+结果分离定义中的整体类型检查必须保留。
+
+\subsection{用已有 context logic 表达}
+使用原有 qualifier-dot 构造公式
+\[
+ \mathsf{o}\,\Atom(\Pad{X}{\top}).
+\]
+它的声明支持为 $X$，并允许 $X$ 上任意非空 assignment 集合。
+全体变量的基础类型由类型解释的 guard 保证。
+这里的 $\mathsf{o}$ 是论文的 demonic modality。
+
+\begin{proposition}[支持公式与乘积]\label{prop:product}
+若 $X\cap Y=\varnothing$ 且 $X\cup Y\subseteq\dom(r)$，则
+\[
+ r\models\mathsf{o}\,\Atom(\Pad{X}{\top})*
+ \mathsf{o}\,\Atom(\Pad{Y}{\top})
+ \Longleftrightarrow
+ r|_{X\cup Y}=r|_X\times r|_Y.
+\]
+\pending
+\end{proposition}
+\begin{proof}
+由 $*$ 的语义取乘积见证 $r_1\times r_2\sqsubseteq r$。
+两侧分别含有支持 $X,Y$；投影该乘积到 $X\cup Y$，
+其 $X,Y$ 边缘分别等于 $r|_X,r|_Y$，故得到等式。
+反向直接选择 $r|_X,r|_Y$ 为见证；它们分别满足
+$\mathsf{o}\,\Atom(\Pad{X}{\top})$ 与
+$\mathsf{o}\,\Atom(\Pad{Y}{\top})$。
+\end{proof}
+
+沿用论文 Section~4.4 的结果公式：
+\[
+ \Den{e\hookrightarrow^*\nu}_\Sigma
+ :=
+ \dom(\Sigma)\triangleright\Atom(e\hookrightarrow^*\nu).
+\]
+Section~5.2 使用新鲜结果变量，把非确定性求值的全部结果提升到 capability 中。
+用这个约定，新增类型的逻辑解释为
+\begin{equation}\label{eq:logic}
+\boxed{\begin{aligned}
+\Den{\Sep{X}{\tau}}_\Sigma e
+:={}&\Den{\tau}_\Sigma e\\
+&{}\land\forall\nu.\,
+\Bigl(\Den{e\hookrightarrow^*\nu}_\Sigma\\
+&\qquad\Rightarrow
+ \mathsf{o}\,\Atom(\Pad{X}{\top})*
+ \mathsf{o}\,\Atom(\Pad{\{\nu\}}{\top})\Bigr).
+\end{aligned}}
+\end{equation}
+量化变量 $\nu$ 为新鲜变量。结果公式中的 exact atom 固定每个输入上的全部结果，
+分离合取要求这些结果与 $X$ 重组。
+两侧的 $\mathsf{o}$ 允许任意非空边缘集合；
+乘积关系在完整结果资源上直接检查。
+\footnote{现有结果公式：\nolinkurl{ContextBasicDenotation/theories/TermOpen.v}，
+\texttt{expr\_result\_formula\_at}；分离及量化：
+\nolinkurl{ContextLogic/theories/FormulaSemantics.v}，
+\texttt{FStar}、\texttt{FForall}。
+原生类型解释：\nolinkurl{Denotation/theories/TypeDenote.v}。
+式~\eqref{eq:logic} 的新增类型分支尚未实现。}
+
+\begin{proposition}[两种解释一致]\label{prop:den}
+在定义~\ref{def:sep} 的前提下，式~\eqref{eq:logic} 与集合解释等价。
+\pending
+\end{proposition}
+\begin{proof}
+全定义性使完整结果扩展存在。
+结果公式固定 $\dom(\Sigma)$ 上的赋值并使用 exact atom，
+因此任意满足前件的扩展 $s$ 均满足
+\[
+ s|_{\dom(\Sigma)\cup\{\nu\}}=R_e(r)|_{\dom(\Sigma)\cup\{\nu\}}.
+\]
+$\dom(\Sigma)$ 之外的额外变量可以与结果具有其他关联；
+由 $X\subseteq\dom(\Sigma)$，这些关联不影响待检查的 $X\cup\{\nu\}$ 投影。
+逻辑解释成立时，选择完整结果扩展，对结论应用命题~\ref{prop:product}，
+再使用 $R_e(r)|_X=r|_X$，即得式~\eqref{eq:sep-product}。
+命题~\ref{prop:fiber-sep} 将其转为定义~\ref{def:sep}。
+集合解释成立时，上式保证所有满足前件的扩展均具有所需的乘积投影，
+故量化与蕴含的语义成立。
+\end{proof}
+
+\subsection{与 fiber、persistent 的关系}
+已有 NI 类型可以直接用公共结果族解释：
+\[
+ \mathsf{NI}_b(X):=\typedot{X}{\Box O_b},
+\]
+\[
+ r\models\Den{\mathsf{NI}_b(X)}e
+ \Longleftrightarrow
+ \forall a\in r|_X.\quad
+ \left|\Fib(R_e(r),X,a)|_{\{\nu\}}\right|=1.
+\]
+这里隐含基础类型与全定义 guard。
+当 $X=\{l\}$ 时，每个公开输入 fiber 的输出集合为单例，
+不同公开输入可以对应不同结果。
+结果分离 $\Sep{\{h\}}{O_b}$ 要求秘密输入 fiber 之间的输出集合相同，
+允许这个共同集合含有多个值。
+
+对不相交的 $X,Y$，原有 fiber 可以表达条件分离：
+\[
+ r\models\Den{\typedot{Y}{\Sep{X}{O_b}}}e
+ \Longleftrightarrow
+ R_e(r)\models Y\triangleright\bigl(
+ \mathsf{o}\,\Atom(\Pad{X}{\top})*
+ \mathsf{o}\,\Atom(\Pad{\{\nu\}}{\top})\bigr).
+\]
+该组合类型在每个固定 $Y$ 的 fiber 中检查结果与 $X$ 分离。
+单个资源上的条件分离与直接检查
+$\mathsf{o}\,\Atom(\Pad{X}{\top})*\mathsf{o}\,\Atom(\Pad{\{\nu\}}{\top})$
+具有不同的要求。
+
+结果分离的空索引及嵌套满足
+\[
+ \Sep{\varnothing}{\tau}\equiv\tau,
+\]
+\[
+\begin{aligned}
+ r\models\Den{\Sep{X}{\Sep{Y}{\tau}}}_\Sigma e
+ \Longleftrightarrow{}&r\models\Den{\tau}_\Sigma e\\
+ &{}\land\bigl(\forall a\in r|_X.\quad
+ \Fib(R_e(r),X,a)|_{\{\nu\}}=R_e(r)|_{\{\nu\}}\bigr)\\
+ &{}\land\bigl(\forall b\in r|_Y.\quad
+ \Fib(R_e(r),Y,b)|_{\{\nu\}}=R_e(r)|_{\{\nu\}}\bigr).
+\end{aligned}
+\]
+一般不能推出 $\Sep{X\cup Y}{\tau}$：
+在两个独立布尔输入 $x,y$ 的完整资源上，结果 $x\mathbin{\mathsf{xor}}y$
+分别与 $x,y$ 分离，但与联合输入 $(x,y)$ 有关。
+$\Box O_b$ 要求当前资源的结果固定为同一值，
+从而推出 $\Sep{X}{O_b}$；结果分离允许非确定的多个结果。
+这两个类型对应不同的安全要求。
+
+\section{完整函数类型中的 GNI}
+
+\begin{definition}[GNI 函数类型]\label{def:gni}
+对基础类型 $H,L,B$，定义
+\[
+ \boxed{
+ \tau_{\mathrm{GNI}}
+ :=
+ h:O_H\to l:O_L-\!\ast\Sep{\{h\}}{O_B}.
+ }
+\]
+在内层函数接口的 closure 支持指定为 $\{h\}$ 时，
+也可写作 $h:O_H\to l:O_L-\!\ast\bigl(\ast\{O_B\}\bigr)$。
+\end{definition}
+公开参数与秘密资源通过 $-\!\ast$ 组合；
+结果与秘密的分离由结果类型指定。函数类型允许公开参数影响结果。
+
+\begin{theorem}[GNI 的精确刻画]\label{thm:gni}
+设 $H,L$ 非空，$f=\lambda h.\lambda l.e$ 是闭合函数值，
+非确定性计算位于函数体 $e$ 中，且每个允许输入上的计算全定义并返回 $B$ 值。
+按上述扩展的语义函数类型解释，
+\[
+\begin{aligned}
+ \mathbf{1}\models\Den{\tau_{\mathrm{GNI}}}_{\varnothing}f
+ \Longleftrightarrow{}&
+ \forall a_1,a_2\in H.\ \forall b\in L.\\
+ &\{v\mid f\ a_1\ b\hookrightarrow^*v\}
+ =\{v\mid f\ a_2\ b\hookrightarrow^*v\}.
+\end{aligned}
+\]
+其中 $\mathbf{1}=\{\varnothing\}$ 是论文的资源单位元。
+\pending
+\end{theorem}
+\begin{proof}
+正向选择任意 $a_1,a_2,b$。
+普通箭头允许秘密资源
+$r_H=\{[h\mapsto a_1],[h\mapsto a_2]\}$；
+分离箭头允许公开资源 $r_L=\{[l\mapsto b]\}$，
+并要求函数体在 $r_H\times r_L$ 上满足 $\Sep{\{h\}}{O_B}$。
+乘积等式保证每个秘密值都能产生全部出现过的输出，
+故两个输出集合相同。
+
+反向，假设固定公开值后任意两个秘密值的输出集合相等。
+取任意允许的非空秘密资源 $r_H$ 和公开资源 $r_L$，
+输入分离使每个秘密值兼容每个 $[l\mapsto b]\in r_L$。
+任取 $[h\mapsto a_1]\in r_H$ 以及整个输入资源上出现的输出 $v$。
+该输出具有某个 $[h\mapsto a_2]\in r_H$ 和 $[l\mapsto b]\in r_L$
+作为执行见证。由假设，$f\ a_1\ b\hookrightarrow^*v$ 同样成立，
+故任意秘密值都与该输出兼容。因此
+\[
+ R_e(r_H\times r_L)|_{\{h,\nu\}}
+ =
+ r_H\times R_e(r_H\times r_L)|_{\{\nu\}}.
+\]
+结果类型成立。对所有这样的资源量化，得到两个箭头的语义。
+原论文 Section~5.2 引入的函数值结果变量只记录这些 closure；
+投影到 $\{h,\nu\}$ 保留上述关系。
+\end{proof}
+
+类型中的结果 refinement 为 $O_B$，用户无需提供完整输出集合的表达式。
+函数类型量化所有允许资源，包括公开输入单例资源。
+例如布尔程序 $h\mathbin{\mathsf{xor}}l$ 在一个完整布尔输入资源上
+满足边缘分离，但在 $l=\mathsf{false}$ 的资源上返回 $h$，
+因此不满足定义~\ref{def:gni}。
+
+\section{新增的推导规则}
+
+以下规则是声明式规则。它们保留原论文的
+$\Gamma\vdash e:\tau$、$\Gamma\vdash\tau<:\tau'$ 与
+$\Gamma_1\le_X\Gamma_2$ 判断。现有函数规则仍采用 Figure~4 的形式，
+并在新增类型上增加相应的可靠性证明情形。
+
+\subsection{消去、投影及内部子类型}
+\[
+ \frac{\Gamma\vdash e:\Sep{X}{\tau}}
+      {\Gamma\vdash e:\tau}
+ \quad\Rule{T-ResultSep-E},
+ \qquad
+ \frac{\Gamma\vdash e:\Sep{X}{\tau}\qquad Y\subseteq X}
+      {\Gamma\vdash e:\Sep{Y}{\tau}}
+ \quad\Rule{T-ResultSep-Restrict}.
+\]
+\[
+ \frac{\Gamma\vdash e:\Sep{X}{\tau}
+       \qquad\Gamma\vdash\tau<:\tau'}
+      {\Gamma\vdash e:\Sep{X}{\tau'}}
+ \quad\Rule{T-ResultSep-Sub}.
+\]
+三条规则分别使用集合解释的合取消去、乘积投影以及内部类型的子类型前提。
+它们都是原有 T-Sub 的派生规则，无需增加独立的类型判断或规则构造子。
+所有结论必须良构。
+
+\subsection{从输入 separation 推导结果 separation}
+假设上下文依赖闭合，令
+$X=\dom(\Gamma_X)$、$D=\dom(\Gamma_D)$，要求 $X\cap D=\varnothing$。
+\begin{equation}\label{eq:frame}
+ \frac{
+ \Gamma_D\vdash e:\tau
+ \qquad\FV(e)\cup\FV(\tau)\subseteq D
+ }{
+ \Gamma_X*\Gamma_D\vdash e:\Sep{X}{\tau}
+ }
+ \quad\Rule{T-ResultSep-Frame}.
+\end{equation}
+原语只读取显式参数，环境中的函数值闭合，结果槽新鲜。
+这些语法条件允许计算使用 $\Gamma_D$ 的全部相关性，
+并将 $\Gamma_X$ 与结果的分离保存在结果类型中。
+
+\begin{proposition}[局部引入规则的相对可靠性]\label{prop:frame}
+若式~\eqref{eq:frame} 的类型前提语义有效，且其侧条件成立，则其结论语义有效。
+\pending
+\end{proposition}
+\begin{proof}
+取满足 $\Gamma_X*\Gamma_D$ 的资源，将其投影到 $X\cup D$，
+得到 $r_X\times r_D$，其中 $r_D\models\Den{\Gamma_D}$。
+自由变量条件使代入后的闭合项只由 $r_D$ 决定，因此
+\[
+ R_e(r_X\times r_D)=r_X\times R_e(r_D).
+\]
+类型前提保证 $r_D\models\Den{\tau}e$。
+$\tau$ 的支持和 $e$ 的自由变量均包含于 $D$，投影保持其解释，
+故扩展输入仍满足内部类型。再投影上式到 $X\cup\{\nu\}$，
+即可得到结果分离等式。额外的不可见绑定经投影消去。
+\end{proof}
+\footnote{\raggedright 原有局部代入与求值事实：
+\nolinkurl{ContextBasicDenotation/theories/TermEval.v}，
+\texttt{tm\_eval\_in\_store\_restrict\_fv\_subset}、
+\texttt{tm\_eval\_in\_store\_agree\_on\_fv}。
+式~\eqref{eq:frame} 为新增书面规则，尚无 Rocq 构造子。}
+
+\subsection{通过关系 VC 引入}
+对于使用 $X$ 中变量、仍能通过选择重组满足结果分离的程序，使用：
+其中 $\Sigma=\lfloor\Gamma\rfloor$，且 $X\subseteq\dom(\Sigma)$。
+\begin{equation}\label{eq:intro}
+ \frac{
+ \Gamma\vdash e:\tau
+ \qquad
+ \begin{gathered}
+ \Den{\Gamma}\models
+ \forall\nu.\Bigl(\Den{e\hookrightarrow^*\nu}_\Sigma\\
+ \Rightarrow\mathsf{o}\,\Atom(\Pad{X}{\top})*
+ \mathsf{o}\,\Atom(\Pad{\{\nu\}}{\top})\Bigr)
+ \end{gathered}
+ }{
+ \Gamma\vdash e:\Sep{X}{\tau}
+ }
+ \quad\Rule{T-ResultSep-I}.
+\end{equation}
+第二前提针对当前表达式 $e$；它没有宣称所有满足 $\tau$ 的表达式都具有结果分离。
+它的完整执行见证形式为：对每个 $r\models\Den{\Gamma}$，
+\[
+\begin{aligned}
+\forall\sigma_1,\sigma_2\in r.\ \forall v.\quad
+&\sigma_2(e)\hookrightarrow^*v\\
+&\Longrightarrow
+\exists\sigma_3\in r.\
+\sigma_3|_X=\sigma_1|_X
+\land\sigma_3(e)\hookrightarrow^*v.
+\end{aligned}
+\]
+提供选择见证后，可以将其中的算术条件交给 SMT 求解器。
+一般的执行存在性仍然需要证明；该规则没有自动消除这项义务。
+
+\subsection{与现有规则组合时的条件}
+原有 T-Let、T-LetI 的结果类型不得包含退出作用域的局部变量；
+新增结果分离索引也参与这项新鲜性检查。
+T-CtxSub 必须保留 $\FV(e)\cup\FV(\tau)$ 的投影，
+因此新增索引变量会被保留。
+T-AppFun、T-AppFunI 的变量实参实例同时替换内部类型和分离索引。
+
+条件规则仍然检查原程序的条件项。
+两个分支各自与 $X$ 分离，尚不足以直接合并为结果分离类型：
+跨分支需要共同输出关系或匹配执行见证。
+T-ResultSep-I 可以检查这种关系前提。
+本文没有增加不带相容性前提的分支合并规则。
+\footnote{原论文 Figure~4 的 T-LetI、T-LamI、T-AppFunI，
+在仓库中对应 \nolinkurl{ContextTyping/theories/Typing.v} 的
+\texttt{CT\_LetD}、\texttt{CT\_LamD}、\texttt{CT\_AppFunD}。
+原有整体可靠性为 \nolinkurl{ContextTyping/theories/Soundness.v} 的
+\texttt{Fundamental}；该定理尚未覆盖本文的新构造。}
+
+\section{GNI 类型的程序例子}
+
+\subsection{独立生成器}
+沿用此前讨论的 secure 函数：
+\begin{lstlisting}
+secure = fun h -> fun l ->
+  let u = () in
+  let c = genbool(u) in c
+\end{lstlisting}
+genbool 是原论文 Section~5 的无隐式状态布尔生成器。
+程序的完整类型为
+\[
+ h:O_{\mathsf{bool}}\to
+ l:O_{\mathsf{bool}}-\!\ast\Sep{\{h\}}{O_{\mathsf{bool}}}.
+\]
+下节对该程序给出完整书面推导。
+
+\subsection{ForEx 的秘密相关分支}
+来源为 ForEx 的
+\nolinkurl{benchmarks/hypa/p4_gni.txt}\cite{forex}。
+其函数式表达保留两个层次的条件及各分支内的独立选择：
+\begin{lstlisting}
+p4 = fun h ->
+  let p = gt(h,0) in
+  if p then
+    let u = () in let q = genbool(u) in
+    if q then 1 else 2
+  else
+    let u = () in let q = genbool(u) in
+    if q then 2 else 1
+\end{lstlisting}
+其语义契约为
+\[
+ \mathsf{p4}:h:O_{\mathsf{int}}\to\Sep{\{h\}}{O_{\mathsf{int}}}.
+\]
+这里 $\mathsf{int}$ 和比较使用原 benchmark 的整数语义；
+仓库原生 Core 的基础类型扩充不在本文的实现范围内。
+
+记保留上述条件结构的数学结果为 $E(h,q)$。
+对两个秘密输入 $h,h'$，选择
+\[
+ q'=
+ \begin{cases}
+ q,&(h>0)\Longleftrightarrow(h'>0),\\
+ \neg q,&\text{其余情况}.
+ \end{cases}
+\]
+genbool 可以产生两个布尔值，且
+\[
+ E(h',q')=E(h,q).
+\]
+这个见证对任意两次秘密输入成立，因而建立 T-ResultSep-I 的分离前提。
+两个符号是否相同以及结果等式是可由 Z3 检查的条件；
+生成器的两种求值来自原语语义。
+该论证证明上述语义契约；它没有提供整个 ForEx 项的原生 Rocq 类型推导。
+
+\subsection{泄露函数}
+\begin{lstlisting}
+leak = fun h -> fun l -> h
+\end{lstlisting}
+取 $h$ 的两个不同值 $a_1,a_2$ 和固定公开输入 $b$，输出投影为
+\[
+ \{(a_1,a_1),(a_2,a_2)\}.
+\]
+它缺少 $(a_1,a_2)$、$(a_2,a_1)$，因此不满足结果分离，
+也不具有定义~\ref{def:gni} 的函数类型。
+
+\section{secure 的逐步类型推导}
+
+记 $O=O_{\mathsf{bool}}$、
+$\Gamma_I=(h:O)*(l:O)$、
+$\tau_G=\Sep{\{h\}}{O}$，以及
+\[
+ g:=\mathsf{let}\ u=()\ \mathsf{in}\mathsf{genbool}(u).
+\]
+源程序只作嵌套 let 的关联，写成
+$\lambda h.\lambda l.\mathsf{let}\ c=g\ \mathsf{in}\ c$。
+该形式属于论文的 monadic normal form，保持求值顺序。
+这里 $u$ 不出现在返回项 $c$ 中，因此可以将其绑定限制在 $g$ 内。
+下列推导中的空上下文逗号单位元均由 T-CtxSub 处理。
+
+\subsection{封闭生成器的普通类型}
+令
+$C_{()}=\Over{\mathsf{unit}}{\nu=()}\sqcap\Under{\mathsf{unit}}{\nu=()}$。
+将单位值视为零参数数据构造子，原有 T-AppOp 和 T-Var 给出
+\[
+ \frac{\operatorname{Ty}(())=C_{()}}
+      {\varnothing\vdash():C_{()}}\ \Rule{T-AppOp},
+ \qquad
+ \frac{}{u:C_{()}\vdash u:C_{()}}\ \Rule{T-Var}.
+\]
+由子类型消去精确信息，得到 $u:C_{()}\vdash u:O_{\mathsf{unit}}$。
+令 $C_{\mathsf{bool}}=O\sqcap\Under{\mathsf{bool}}{\top}$。
+原语的精确契约和两步推导为
+\[
+ \operatorname{Ty}(\mathsf{genbool})
+ =u:O_{\mathsf{unit}}\to C_{\mathsf{bool}},
+\]
+\[
+ \frac{u:C_{()}\vdash u:O_{\mathsf{unit}}}
+      {u:C_{()}\vdash\mathsf{genbool}(u):C_{\mathsf{bool}}}
+ \quad\Rule{T-AppOp},
+\]
+\[
+ \frac{u:C_{()}\vdash\mathsf{genbool}(u):C_{\mathsf{bool}}
+       \qquad u:C_{()}\vdash C_{\mathsf{bool}}<:O}
+      {u:C_{()}\vdash\mathsf{genbool}(u):O}
+ \quad\Rule{T-Sub}.
+\]
+于是
+\[
+ \frac{\varnothing\vdash():C_{()}
+       \qquad u:C_{()}\vdash\mathsf{genbool}(u):O}
+      {\varnothing\vdash g:O}
+ \quad\Rule{T-Let}.
+\]
+额外条件：$u$ 新鲜，退出类型 $O$ 不含 $u$，原语全定义且只返回布尔值。
+本步骤只使用生成器契约的 Over 部分；无需指定完整输出集合。
+
+\subsection{返回变量及结果分离}
+先在上下文 $\Gamma_D=(l:O)*(c:O)$ 中推导返回变量：
+\[
+ \frac{c:O\vdash c:O
+       \qquad(l:O)*(c:O)\le_{\{c\}}c:O}
+      {(l:O)*(c:O)\vdash c:O}
+ \quad\Rule{T-CtxSub}.
+\]
+上下文子类型的见证为投影到 $\{c\}$。然后应用唯一需要的新增引入规则：
+\[
+ \frac{(l:O)*(c:O)\vdash c:O
+       \qquad\FV(c)\cup\FV(O)=\{c\}\subseteq\{l,c\}}
+      {(h:O)*((l:O)*(c:O))\vdash c:\tau_G}
+ \quad\Rule{T-ResultSep-Frame}.
+\]
+额外条件：$h,l,c$ 两两不同，两个上下文依赖闭合，
+$\{h\}\cap\{l,c\}=\varnothing$。
+这里明确使用输入的 context separation，
+并将 $h$ 与返回变量 $c$ 的分离记录为结果类型 $\tau_G$。
+
+\subsection{独立 let 与两个函数引入}
+通过乘积结合律及空上下文单位元的 T-CtxSub 实例，
+把上一步输入写成 $\Gamma_I*(c:O)$。
+\[
+ \frac{\varnothing\vdash g:O
+       \qquad\Gamma_I*(c:O)\vdash c:\tau_G}
+      {\varnothing*\Gamma_I\vdash
+       \mathsf{let}\ c=g\ \mathsf{in}\ c:\tau_G}
+ \quad\Rule{T-LetI}.
+\]
+该节点取论文规则的 $\Gamma_1=\varnothing$、$\Gamma_2=\Gamma_I$。
+结果类型的支持为 $\{h\}$，所以 $c\notin\FV(\tau_G)$。
+再消去空上下文，得到 $\Gamma_I\vdash e_S:\tau_G$。
+\[
+ \frac{(h:O)*(l:O)\vdash e_S:\tau_G}
+      {h:O\vdash\lambda l.e_S:l:O-\!\ast\tau_G}
+ \quad\Rule{T-LamI},
+\]
+\[
+ \frac{h:O\vdash\lambda l.e_S:l:O-\!\ast\tau_G}
+      {\varnothing\vdash\lambda h.\lambda l.e_S:
+       h:O\to l:O-\!\ast\tau_G}
+ \quad\Rule{T-Lam}.
+\]
+这给出定义~\ref{def:gni} 的完整函数类型。
+本例的额外检查为支持、新鲜性、上下文投影和原语契约，
+没有需要 Z3 求解的算术 VC。
+新增结果分离构造的元理论扩展及本推导的 Rocq 实例仍需实现。
+
+\section{语义验证与实现对应}
+有限模型检查枚举 $H=L=\{0,1\}$、$B=\{0,1,2\}$ 上的全部全定义结果关系，
+对每个关系检查所有非空乘积输入资源上的结果分离，
+并与逐公开输入的输出集合相等性比较。
+共检查 $2401$ 个结果关系和 $21609$ 个乘积输入实例，其中 $49$ 个关系满足 GNI；
+另外检查 $63$ 个分离见证实例和 $12285$ 个局部引入规则实例。
+共同结果族的检查覆盖 fiber 与求值交换、输入投影恢复、
+结果族并集以及 fiber 输出一致与乘积分离的等价。
+ForEx 的任意整数输入见证等式经 Z3 验证，其否定为 \texttt{unsat}。
+泄露函数及联合分离反例也通过有限检查。
+这些检查验证有限实例，完整等价性由定理~\ref{thm:gni} 的书面证明给出。
+\footnote{验证脚本：
+\nolinkurl{notes/.ni-gni-research/result-separation-build/check_semantics.py}。
+新增类型尚无 Rocq 实现；原生规则及证明位置见前文脚注。}
+
+\begin{thebibliography}{9}
+\raggedright
+\bibitem{context}
+\emph{Context Types: Bunched Modalities for Unifying Safety and Reachability}.
+用户提供的 28 页论文，July 2026。
+Figure~2（第9页）；Figure~4（第10页）；
+Definitions~4.1--4.3（第13--15页）、4.7--4.8（第17页）；
+Section~5.2（第20--21页）。
+\bibitem{support}
+\emph{Fiber-Guided Support Refinement and Type Negation}.
+用户提供的 \texttt{fiber-support-refinement.pdf}，3页。
+Sections~1--2（第1页）。
+\bibitem{ni}
+\emph{利用 dot 与 fiber 表达 Noninterference 的类型}，
+\nolinkurl{notes/noninterference-type-review.tex}，
+类型层面 dot 的解释（\texttt{eq:observe-denote}）。
+\emph{带 fiber、dot 与 persistence 的 Refinement Type System}，
+\nolinkurl{notes/fiber-refinement-system.tex}，
+类型语法与 Denotational Semantics。
+\bibitem{forex}
+ForEx benchmark repository，
+\nolinkurl{benchmarks/hypa/p4_gni.txt}。
+本地源码：\nolinkurl{notes/.ni-gni-research/ForEx/benchmarks/hypa/p4_gni.txt}；
+检出版本：\nolinkurl{ecbcea64d3c25d56995d71ba86defd667d58235e}。
+\end{thebibliography}
+\end{document}
