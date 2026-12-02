@@ -1,0 +1,490 @@
+\documentclass[UTF8,a4paper,11pt,fontset=none]{ctexart}
+\usepackage[margin=23mm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,listings,xurl}
+\usepackage{stmaryrd}
+\usepackage[unicode,hidelinks]{hyperref}
+\setCJKmainfont{Noto Serif CJK SC}
+\setCJKsansfont{Noto Sans CJK SC}
+\setCJKmonofont{Noto Sans Mono CJK SC}
+\hypersetup{pdftitle={在 Context Types 中表达 NI 与 GNI}}
+\lstset{basicstyle=\small\ttfamily,columns=fullflexible,keepspaces=true,
+  xleftmargin=1.5em,aboveskip=.5em,belowskip=.5em}
+\ctexset{section={format=\Large\bfseries,numbering=false},
+         subsection={format=\large\bfseries,numbering=false}}
+\newcommand{\Over}[2]{\{\nu:#1\mid #2\}}
+\newcommand{\Under}[2]{[\nu:#1\mid #2]}
+\newcommand{\Int}{\mathsf{int}}
+\newcommand{\Bool}{\mathsf{bool}}
+\newcommand{\Low}{\mathsf{Low}}
+\newcommand{\Sep}[2]{\mathop{\ast}\nolimits_{#1}\{#2\}}
+\newcommand{\sarr}{\mathbin{-\!\ast}}
+\raggedbottom
+\pagestyle{plain}
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries 在 Context Types 中表达 NI 与 GNI}
+\end{center}
+
+\section{确定性程序的 Noninterference（NI）}
+\paragraph{类型层 dot 的 denotational semantics。}
+设 $\Sigma$ 为基本类型上下文，$\tau$ 在 $\Sigma$ 中良构，
+$e$ 为待检查的程序项。$X\subseteq\operatorname{dom}(\Sigma)$ 是有限观察变量集合，
+结果变量 $\nu$ 取新鲜变量。类型层 dot 作用于整个类型 $\tau$，其解释为
+\[
+ \boxed{\llbracket X.\{\tau\}\rrbracket_\Sigma e
+ :=X\triangleright\bigl(\llbracket\tau\rrbracket_\Sigma e\bigr).}
+\]
+输入 capability $r$ 是具有相同变量域的 environment 构成的非空集合，
+且 $\operatorname{dom}(\Sigma)\subseteq\operatorname{dom}(r)$。
+记 $r|_X=\{\sigma|_X\mid\sigma\in r\}$。对每个实际出现的赋值 $\eta\in r|_X$，
+其输入 fiber 为 $\operatorname{Fib}(r,X,\eta)=\{\sigma\in r\mid\sigma|_X=\eta\}$。
+展开 $\triangleright$ 得到满足关系
+\[
+ \begin{aligned}
+ r\models\llbracket X.\{\tau\}\rrbracket_\Sigma e
+ \quad\Longleftrightarrow\quad
+ \forall\eta\in r|_X.\quad
+ \operatorname{Fib}(r,X,\eta)\models
+ \eta\bigl(\llbracket\tau\rrbracket_\Sigma e\bigr).
+ \end{aligned}
+\]
+右侧将 $\eta$ 代入内部的完整解释，包括程序项、类型及其语义前提。
+每个 fiber 内保留所有具有该 $X$ 赋值的输入环境，并在这些输入的全部求值结果上检查内部类型。%
+\footnote{\nolinkurl{notes/noninterference-type-review.tex} 的“类型层面的 dot 与 fiber 解释”；
+\nolinkurl{notes/result-separation-gni.tex} 的“用公共定义解释 fiber 类型”。}
+
+\subsection{方法一：在返回类型中按公开输入形成 fiber}
+设 $f=\lambda h.\lambda l.e$ 为全定义的确定性整数函数，$h$ 是秘密输入，
+$l$ 是公开输入。记 $O_b=\Over{b}{\top}$，$\Low_b=\Box O_b$。
+取 $X=\{l\}$、$\tau=\Low_{\Int}$，得到完整函数类型
+\[
+  h:O_{\Int}\to l:O_{\Int}\to\{l\}.\{\Low_{\Int}\}.
+\]
+对 $r$ 中每个公开值 $a$，取 $r_a=\operatorname{Fib}(r,\{l\},[l\mapsto a])$。
+由 dot 的解释，$\Low_{\Int}$ 在每个 $r_a$ 内要求全部返回值一致：
+\[
+ \forall a\in\{\sigma(l)\mid\sigma\in r\}.\quad
+ \bigl|\{f(\sigma(h),a)\mid\sigma\in r_a\}\bigr|=1.
+\]
+秘密 $h$ 在同一个 fiber 内可以变化，不同 fiber 的返回值也可以不同。
+对所有绑定 $h,l$ 的输入 capability 量化，得到逐点 NI 条件
+\begin{equation}\label{eq:ni}
+  \forall a,h_1,h_2\in\mathbb Z.\quad f(h_1,a)=f(h_2,a).
+\end{equation}
+
+\newpage
+\paragraph{例子：Hypra 的 \texttt{secure}。}
+\begin{lstlisting}
+secure(h, l):
+    if h > 0:
+        o := 2 * l
+    else:
+        o := l
+    if h <= 0:
+        o := o + l
+    return o
+\end{lstlisting}
+\begin{center}
+\begin{tabular}{rrrr}
+\toprule
+$h$ & $l$ & 第一个条件语句后的 $o$ & 返回值\\
+\midrule
+$1$ & $3$ & $6$ & $6$\\
+$-1$ & $3$ & $3$ & $6$\\
+$1$ & $4$ & $8$ & $8$\\
+\bottomrule
+\end{tabular}
+\end{center}
+在 $l=3$ 的 fiber 内，中间值有两个，最终输出只有 $6$。一般地，若 $l=a$，
+两个秘密分支分别返回 $2a$ 和 $a+a$，所以该 fiber 的输出集合为 $\{2a\}$。
+反过来，对任意 $h_1,h_2,a$，取包含 $(h_1,a),(h_2,a)$ 的输入集合，
+该 fiber 内的输出一致性就给出式~\eqref{eq:ni}。
+
+Rocq 的 \texttt{ni\_result\_spec} 给出了结果 capability 的两次执行刻画，
+\texttt{secure\_has\_ni\_type} 证明了此例的整数函数语义契约。
+整个类型的 dot 在结果类型原型中由 \texttt{RTObserve} 实现，
+尚未加入原生 \texttt{context\_ty}。%
+\footnote{\nolinkurl{notes/noninterference-type-review.tex}；
+\nolinkurl{ContextTyping/theories/FiberResult.v}；
+\nolinkurl{ContextTyping/examples/HypraSecureTyping.v}。}
+
+\newpage
+\subsection{方法二：用函数类型表达从 Low 输入到 Low 输出}
+\[
+  h:O_{\Int}\to l:\Low_{\Int}\to\Low_{\Int}.
+\]
+秘密参数允许取任意整数。公开参数的类型要求：对于这次应用类型契约的输入
+capability，其中所有 environment 给 $l$ 的值相同。这个共同值可以是任意整数。
+返回类型要求该 capability 的全部执行具有相同结果。
+
+\paragraph{例子：对同一个 \texttt{secure} 使用一致性保持类型。}
+将上一页的两条条件语句写为同一整数函数的表达式形式：
+\begin{lstlisting}
+first_if(h, l) = if h > 0 then 2*l else l
+
+secure(h, l) =
+    let o = first_if(h, l) in
+    if h <= 0 then o+l else o
+\end{lstlisting}
+用 $r(l)=\{\sigma(l)\mid\sigma\in r\}$ 表示公开输入的取值集合。
+这条函数类型在结果集合上的契约是
+\[
+  \forall r.\quad
+  |r(l)|=1 \ \Longrightarrow\
+  \big|\{f(\sigma(h),\sigma(l))\mid \sigma\in r\}\big|=1 ,
+\]
+其中 $r$ 遍历绑定了 $h,l$ 的非空整数输入 capability。
+例如对 $r_3=\{(1,3),(-1,3)\}$，两次执行的中间结果不同，
+第二个条件语句使输出都等于 $6$；
+对 $r_4=\{(1,4),(-1,4)\}$，两次执行都返回 $8$。
+
+\paragraph{如何处理公开输入不同的 environment？}
+程序允许在 $r=r_3\cup r_4$ 的四个输入上执行。
+这个 $r$ 包含两个公开值，因而不能直接作为该契约中满足 $\Low_{\Int}$ 的公开参数资源。
+对其中的 $r_3$ 和 $r_4$ 各应用一次函数类型，得到
+\[
+ \begin{aligned}
+ l=3&\quad\Longrightarrow\quad \text{该组的返回值为 }6,\\
+ l=4&\quad\Longrightarrow\quad \text{该组的返回值为 }8.
+ \end{aligned}
+\]
+任意两个公开输入相同的 environment 都属于同一组，因此在整个 $r$ 上满足 NI。
+这个论证也适用于任意混合输入集合及其每个非空 $r_a$。反方向，若 $f$ 满足
+式~\eqref{eq:ni}，则公开输入一致的任意非空 capability 中，
+每两个 environment 的输出都相同，故返回类型的要求成立。
+
+\paragraph{证明范围。}
+\texttt{ni\_function\_type\_iff} 与 \texttt{low\_function\_type\_iff}
+分别证明前两种类型的结果集合契约等价于式~\eqref{eq:ni}；
+\texttt{secure\_has\_low\_type} 给出本例。
+原生 persistent 类型有定义 \texttt{low\_context\_ty} 及引入引理
+\texttt{low\_context\_ty\_intro}。文稿将完整程序项的类型解释与整数函数契约
+之间的双向对应列为待证性质。%
+\footnote{\nolinkurl{notes/noninterference-types-vc.md} 第 2、3 节；
+\nolinkurl{ContextTyping/examples/HypraSecureTyping.v}；
+\nolinkurl{ContextTyping/theories/LowContextType.v}。}
+
+\newpage
+\subsection{方法三：用依赖公开输入的 refinement 描述结果}
+\[
+  h:O_{\Int}\to l:O_{\Int}\to\Over{\Int}{\nu=g(l)} .
+\]
+此处 $g$ 描述返回值与公开输入的关系。若 qualifier 可以表达这个关系，
+则任取公开输入相同的两次执行，返回值都等于 $g(l)$。例如 $g(l)=l$ 时，
+直接写已有的等式 qualifier $\nu=l$ 即可。
+
+\paragraph{例子：秘密条件与恒等函数。}
+\begin{lstlisting}
+id = fun x -> x
+
+f = fun h -> fun l ->
+    if h > 0 then l else id(l)
+\end{lstlisting}
+闭合函数 \texttt{id} 的精确规格保留了实参与返回值的等式：
+\[
+ \mathsf{id}:x:O_{\Int}\to\Over{\Int}{\nu=x}.
+\]
+在真分支，变量 $l$ 的值满足 $\nu=l$；在假分支，将 $l$ 代入
+$\mathsf{id}$ 的规格，调用结果也满足 $\nu=l$。两个分支合并后，
+返回值仍等于对应 environment 中的公开输入。其函数行为满足
+\[
+  f:h:O_{\Int}\to l:O_{\Int}\to\Over{\Int}{\nu=l}.
+\]
+取 $l=a$，即使 $h_1>0$ 且 $h_2\le 0$，两次执行也分别返回
+$a$ 和 $\mathsf{id}(a)=a$。一般地，每个 $l=a$ 的 fiber 都只有输出 $a$。
+这给出了该例中从等式 refinement 到第一种 NI 返回类型的语义子类型关系
+\[
+  \Over{\Int}{\nu=l}\;<:\;\{l\}.\{\Low_{\Int}\}.
+\]
+
+\paragraph{指定一个结果函数与存在结果函数。}
+具体等式 $\nu=l$ 同时说明了程序的功能。若只要求 NI，对于全定义确定性
+整数函数，精确的语义陈述是
+\[
+  \mathsf{NI}(f)\quad\Longleftrightarrow\quad
+  \exists g:\mathbb Z\to\mathbb Z.\ \forall h,l.\ f(h,l)=g(l).
+\]
+由左向右可以取 $g(l)=f(0,l)$，再在式~\eqref{eq:ni} 中比较秘密 $h$ 与 $0$；
+由右向左，两次执行都等于同一个 $g(l)$。
+Rocq 的 \texttt{ni\_iff\_low\_summary} 证明了这条元语言中的等价性。
+将具体 $g$ 写入程序类型时，还需要相应的 qualifier 表达式。
+
+\paragraph{证明范围。}
+恒等函数例子的文稿给出了条件分支、结果子类型和函数引入的书面推导。
+其中使用覆盖整数的 Under 秘密参数构造两个非空分支，再通过函数子类型
+得到允许任意秘密输入的 NI 目标。整数程序项及这组子类型引理仍待 Rocq 形式化。%
+\footnote{\nolinkurl{notes/id-conditional-ni.tex} 的“从分支结果类型得到 NI”与“任意整数参数上的函数类型”；
+\nolinkurl{ContextTyping/examples/HypraSecureTyping.v} 中的
+\texttt{ni\_iff\_low\_summary}。}
+
+\newpage
+\section{非确定性程序的 Generalized Noninterference（GNI）}
+设 $f=\lambda h.\lambda l.e$ 为闭合纯函数，在非空输入域 $H\times L$ 上全定义。
+函数体可以作非确定性选择。对输入 capability $r$ 和新鲜结果变量 $\nu$，
+完整结果资源为 $R_e(r)=\{\sigma[\nu\mapsto v]\mid \sigma\in r,\ \sigma(e)\hookrightarrow^*v\}$。
+记 $\sigma_{a,b}=[h\mapsto a,l\mapsto b]$。GNI 要求固定公开输入时，两侧的输出投影相等：
+\begin{equation}\label{eq:gni}
+ \forall b\in L.\ \forall a_1,a_2\in H.\quad
+ R_e(\{\sigma_{a_1,b}\})|_{\{\nu\}}=R_e(\{\sigma_{a_2,b}\})|_{\{\nu\}}.
+\end{equation}
+每个投影包含所有可能返回值的绑定 $[\nu\mapsto v]$。
+
+\subsection{方法一：用 Over 与 Under 指定逐输入的完整输出集合}
+RHLE 的 \texttt{nondet-nonleak2} 使用独立布尔生成器，其两个结果都可达。
+\begin{lstlisting}
+flip = fun u -> let p = boolGen(u) in if p then 1 else 0
+run = fun h -> fun l ->
+    let p = lt(l, h) in
+    let b = if p then 0 else 1 in
+    let u = () in
+    let c = flip u in
+    let q = eq(c, 0) in
+    if q then sub(1, b) else b
+\end{lstlisting}
+完整目标类型直接使用 Over（花括号）与 Under（方括号）：
+\[
+\begin{aligned}
+ \mathsf{run}:\;& h:O_{\Int}\to l:O_{\Int}\sarr
+ \Big( \Over{\Int}{\{h,l\}.\{\nu=0\lor\nu=1\}}\\[-2pt]
+ &\hspace{8em}\sqcap\;
+ \Under{\Int}{\{h,l\}.\{\nu=0\lor\nu=1\}} \Big).
+\end{aligned}
+\]
+分离箭头要求公开参数与包含秘密参数的资源独立组合。
+返回类型中的 dot 作用于 \emph{qualifier}，把 $\{h,l\}$ 加入声明支持。
+固定每个 $(h,l)$ 后，Over 保证全部结果属于 $\{0,1\}$，
+Under 保证 $0$ 和 $1$ 各有一次执行可以产生。
+\begin{center}
+\begin{tabular}{cccc}
+\toprule
+输入条件 & $b$ & $c=0$ 时返回 $1-b$ & $c=1$ 时返回 $b$\\
+\midrule
+$l<h$ & 0 & 1 & 0\\
+$l\ge h$ & 1 & 0 & 1\\
+\bottomrule
+\end{tabular}
+\end{center}
+每个固定输入都能取得表中该行的两个结果，因为 \texttt{flip} 的两种选择均与此前的
+$b$ 兼容。取 $e$ 为展开 \texttt{flip} 后的 \texttt{run} 函数体，则每个输入环境 $\sigma$ 都满足
+$R_e(\{\sigma\})|_{\{\nu\}}=\{[\nu\mapsto 0],[\nu\mapsto 1]\}$，故式~\eqref{eq:gni} 成立。
+这项精确规格还指定了共同集合的内容。文稿给出了覆盖见证；
+从分支类型推出精确求值图所需的上下文及子类型前提仍待证明。%
+\footnote{\nolinkurl{notes/context-separation-functional-core.tex} 的“按依赖分组的 precise 类型”；
+\nolinkurl{notes/context-separation-example-derivations.tex}，例二 R1--R6。}
+
+\newpage
+\subsection{方法二：在完整执行关系中分离低侧观察与秘密输入}
+设 $R$ 是记录输入 $h,l$ 与新鲜结果变量 $\nu$ 的完整执行关系，
+$R|_X$ 表示在变量集合 $X$ 上的投影。低侧观察包括公开输入和返回值。
+在结果中写入资源类型
+\[
+ \rho=\bigl\{\{l,\nu\}.\{\top\}\bigr\}*
+       \bigl\{\{h\}.\{\top\}\bigr\}.
+\]
+两侧分别观察 $\{l,\nu\}$ 与 $\{h\}$。按此资源类型的解释，$R$ 必须满足
+\begin{equation}\label{eq:product}
+ R|_{\{l,\nu,h\}}=R|_{\{l,\nu\}}\times R|_{\{h\}}.
+\end{equation}
+给定一次执行的低侧观察和另一次执行的秘密输入，等式右侧包含它们的组合；
+左侧要求存在具有这组观察的执行。反过来，若每个组合均有执行见证，
+则右侧包含于左侧；左侧包含于右侧由投影定义成立。
+
+\paragraph{例子：独立生成一个布尔值。}
+\begin{lstlisting}
+secure = fun h -> fun l ->
+    let u = () in
+    let c = genbool(u) in c
+\end{lstlisting}
+令 $B=\{\mathsf{false},\mathsf{true}\}$。文稿使用的完整函数类型为
+\[
+ \mathsf{secure}:
+ h:\Under{\Bool}{\top}\to
+ l:\Under{\Bool}{\top}\sarr
+ \{\nu:\Bool\mid\rho\}.
+\]
+两个 Under 参数各自覆盖 $B$，分离箭头使输入覆盖 $B\times B$。
+对每个 $(h,l)$，\texttt{genbool} 都能产生两个值，所以
+\[
+ R=\{[h\mapsto a,l\mapsto b,\nu\mapsto c]\mid a,b,c\in B\}.
+\]
+例如低侧观察 $(l,\nu)=(\mathsf{false},\mathsf{true})$ 可以同时出现在秘密为
+$\mathsf{false}$ 和 $\mathsf{true}$ 的执行中。对所有低侧观察做同样的选择，
+就得到式~\eqref{eq:product} 的每个组合。
+
+\paragraph{当允许的秘密输入依赖公开输入时。}
+若公开值 $b$ 对应的允许秘密集合为 $H_b$，取 $R_b$ 为 $R$ 中 $l=b$ 的 fiber。
+文稿的条件规格要求对每个实际出现的 $b$ 有
+\[
+ R_b|_{\{h,\nu\}}=R_b|_{\{h\}}\times R_b|_{\{\nu\}}.
+\]
+它只要求与 $H_b$ 中的秘密重新组合。在乘积输入域上，若每个允许输入都有完整执行，
+各个 $R_b$ 的秘密投影相同。此时逐个 $b$ 展开全局等式与上述条件等式，
+两者都要求每个低侧观察 $(b,v)$ 能与每个允许秘密共同出现。
+
+分离合取和资源投影有既有语义。将 context 嵌入资源类型并在返回类型中检查 $\rho$
+是文稿给出的扩展；执行重组的等价性有书面证明，尚无对应的 Rocq 类型实现。%
+\footnote{\nolinkurl{notes/context-types-in-resource-types.tex} 的“分离合取与 GNI”
+与“程序实例与 coverage”。}
+
+\newpage
+\subsection{方法三：用结果分离类型要求返回值与秘密分离}
+\paragraph{结果分离类型的 denotational semantics。}
+设 $\Sigma$ 为基本类型上下文，$r$ 为非空输入 capability，
+$\tau$ 在 $\Sigma$ 中良构，$X$ 为已绑定变量的有限集合，且
+$X\cup\operatorname{FV}(e)\subseteq\operatorname{dom}(\Sigma)
+\subseteq\operatorname{dom}(r)$。沿用基本类型与全定义性条件，
+取对 $r,\Sigma,e,\tau$ 新鲜的结果变量 $\nu$。
+对 $a\in r|_X$，记 $\operatorname{Fib}(R_e(r),X,a)
+=\{\gamma\in R_e(r)\mid\gamma|_X=a\}$。
+结果分离类型的集合解释为
+\begin{equation}\label{eq:resultsep-denote}
+\boxed{\begin{aligned}
+ r\models\llbracket\Sep{X}{\tau}\rrbracket_\Sigma e
+ \quad\Longleftrightarrow\quad&
+ r\models\llbracket\tau\rrbracket_\Sigma e\\
+ &{}\land\ \forall a\in r|_X.\quad
+ \operatorname{Fib}(R_e(r),X,a)|_{\{\nu\}}
+       =R_e(r)|_{\{\nu\}} .
+\end{aligned}}
+\end{equation}
+第一项在整个输入资源 $r$ 上检查内部类型 $\tau$。
+第二项要求每个实际出现的 $X$ 赋值都能与每个实际出现的返回值共同出现在某次执行中。
+因此第二项等价于乘积等式
+\[
+ R_e(r)|_{X\cup\{\nu\}}=r|_X\times R_e(r)|_{\{\nu\}}.
+\]
+由 fiber 等式，右侧的每一对赋值与结果都有执行见证；反方向，在乘积等式中
+固定任意 $a\in r|_X$，对应 fiber 的输出投影即为 $R_e(r)|_{\{\nu\}}$。
+
+\paragraph{用 context logic 给出同一解释。}
+文稿用已有的求值结果公式 $\llbracket e\hookrightarrow^*\nu\rrbracket_\Sigma$
+描述每个输入上的全部可能结果。用声明支持为 $Y$ 的公式
+$\mathsf{o}\,\operatorname{Atom}(Y.\{\top\})$ 描述 $Y$ 上允许任意取值的非空资源，
+其中 $\mathsf{o}$ 表示 demonic modality。结果分离类型的公式解释写作
+\[
+\begin{aligned}
+ \llbracket\Sep{X}{\tau}\rrbracket_\Sigma e
+ ={}&\llbracket\tau\rrbracket_\Sigma e\\
+ &{}\land\forall\nu.\Bigl(\llbracket e\hookrightarrow^*\nu\rrbracket_\Sigma
+ \Rightarrow
+ \mathsf{o}\,\operatorname{Atom}(X.\{\top\}) *
+ \mathsf{o}\,\operatorname{Atom}(\{\nu\}.\{\top\})\Bigr).
+\end{aligned}
+\]
+前件要求对新鲜结果变量的扩展准确记录求值关系。由于 $X$ 与 $\{\nu\}$ 不相交，
+后件的分离合取恰好给出上述乘积等式。
+文稿对公式解释与式~\eqref{eq:resultsep-denote} 的对应给出了书面证明。%
+\footnote{\nolinkurl{notes/result-separation-gni.tex} 的“用公共定义解释结果分离类型”
+与“用已有 context logic 表达”；求值公式见
+\nolinkurl{ContextBasicDenotation/theories/TermOpen.v} 中的
+\texttt{expr\_result\_formula\_at}。}
+
+\newpage
+\paragraph{完整 GNI 函数类型的解释。}
+设 $f=\lambda h.\lambda l.e$ 为闭合纯函数，非确定性计算发生在函数体 $e$ 中。
+记 $\mathbf 1=\{\varnothing\}$ 为只含空环境的单位资源，$B$ 为结果的基础类型。则
+\[
+\begin{aligned}
+ \tau_{\mathrm{GNI}} &=
+ h:O_H\to l:O_L\sarr\Sep{\{h\}}{O_B},\\
+ \mathbf 1\models\llbracket\tau_{\mathrm{GNI}}\rrbracket_{\varnothing} f
+ &\quad\Longleftrightarrow\quad
+ \forall b\in L.\ \forall a_1,a_2\in H.\\
+ &\qquad R_e(\{\sigma_{a_1,b}\})|_{\{\nu\}}=
+ R_e(\{\sigma_{a_2,b}\})|_{\{\nu\}}.
+\end{aligned}
+\]
+分离箭头要求公开参数与保存 $h$ 的 closure 独立组合。
+选择单例公开输入资源 $\{[l\mapsto b]\}$ 以及含两个秘密值的资源，
+返回类型要求两个秘密在 $b$ 上有相同的完整输出集合。
+反过来，若式~\eqref{eq:gni} 成立，则在任意非空乘积输入资源中，
+一个输出 $v$ 只要能在某个公开值 $b$ 上产生，就可以保持该 $b$，
+让每个秘密都产生 $v$，从而满足结果分离。
+
+\paragraph{例子：ForEx 的 \texttt{p4\_gni}。}
+这个程序只有秘密参数，类型相应地写为
+$\mathsf{p4}:h:O_{\Int}\to\Sep{\{h\}}{O_{\Int}}$。
+\begin{lstlisting}
+p4 = fun h ->
+    let p = gt(h, 0) in
+    if p then
+        let u = () in let q = genbool(u) in
+        if q then 1 else 2
+    else
+        let u = () in let q = genbool(u) in
+        if q then 2 else 1
+\end{lstlisting}
+\begin{center}
+\begin{tabular}{ccc}
+\toprule
+秘密条件 & $q=\mathsf{true}$ & $q=\mathsf{false}$\\
+\midrule
+$h>0$ & 1 & 2\\
+$h\le 0$ & 2 & 1\\
+\bottomrule
+\end{tabular}
+\end{center}
+给定第一次执行的 $(h,q)$，将秘密换成 $h'$。若两个秘密进入相同的外层分支，
+就取 $q'=q$；若进入不同分支，就取 $q'=\neg q$。生成器能够产生所选的 $q'$，
+并得到第一次执行的返回值。这个见证适用于任意 $h,h'$，
+因此所有秘密的输出集合相等，函数类型中无需指定集合 $\{1,2\}$。
+
+\newpage
+\paragraph{用输出 capability 的单例集合解释结果分离类型。}
+沿用式~\eqref{eq:resultsep-denote} 的良构与全定义性条件。将完整结果资源
+$R_e(r)$ 按 $X$ 的赋值分成 fiber，再将每个 fiber 投影到返回变量 $\nu$。
+收集这些输出 capability，得到元语言中的集合
+\[
+ \mathcal C_X(R_e(r)) :=
+ \bigl\{\,\operatorname{Fib}(R_e(r),X,a)|_{\{\nu\}}
+           \bigm| a\in r|_X\,\bigr\}.
+\]
+其中每个元素都是定义域为 $\{\nu\}$ 的非空 capability。结果分离类型有如下等价的
+denotational semantics：
+\[
+ \boxed{
+ r\models\llbracket\Sep{X}{\tau}\rrbracket_\Sigma e
+ \ \Longleftrightarrow\
+ r\models\llbracket\tau\rrbracket_\Sigma e
+ \ \land\ \bigl|\mathcal C_X(R_e(r))\bigr|=1 .
+ }
+\]
+由式~\eqref{eq:resultsep-denote}，每个 fiber 的输出投影都等于
+$R_e(r)|_{\{\nu\}}$，且 $r|_X$ 非空，故集合只含这一个元素。
+反向，若集合只含 $q$，则所有 fiber 的输出投影都是 $q$。
+这些投影的并集是 $R_e(r)|_{\{\nu\}}$，因此该完整投影也等于 $q$。
+
+\paragraph{完整 GNI 函数类型的单例语义。}
+固定公开输入 $l=b$，令秘密输入 $h=a$ 遍历 $H$。每个秘密的输出 capability
+及其构成的集合分别为
+\[
+ r^\nu_{a,b}:=R_e(\{\sigma_{a,b}\})|_{\{\nu\}},
+ \qquad
+ \mathcal C_b:=\{r^\nu_{a,b}\mid a\in H\}.
+\]
+于是完整函数类型的解释可以写为
+\[
+ \boxed{
+ \mathbf 1\models\llbracket\tau_{\mathrm{GNI}}\rrbracket_{\varnothing} f
+ \ \Longleftrightarrow\
+ \forall b\in L.\ \exists q_b.\quad \mathcal C_b=\{q_b\}.
+ }
+\]
+这里 $q_b$ 是定义域为 $\{\nu\}$、取值属于 $B$ 的输出 capability。
+由于 $H$ 非空，固定 $b$ 后，$\mathcal C_b$ 为单例当且仅当各秘密的输出投影两两相等。
+不同的公开输入可以对应不同的 $q_b$。
+
+以方法二的布尔生成器为例，对每个 $b$ 都有
+\[
+ r^\nu_{\mathsf{false},b}=r^\nu_{\mathsf{true},b}
+ =q_b=\{[\nu\mapsto\mathsf{false}],[\nu\mapsto\mathsf{true}]\}.
+\]
+因此 $|\mathcal C_b|=1$ 表示两个秘密具有同一个输出 capability，
+而 $|q_b|=2$ 表示每个固定输入都能产生两个布尔返回值。
+结果分离类型的两种刻画及 \texttt{p4} 的匹配见证均有书面论证，
+新增类型尚未加入原生 Rocq 类型系统。%
+\footnote{\nolinkurl{notes/result-separation-gni.tex} 的“完整函数类型中的 GNI”与“ForEx 的秘密相关分支”；
+\nolinkurl{notes/gni-singleton-output-capabilities.tex} 的“完整 GNI 函数类型”。}
+
+\end{document}
