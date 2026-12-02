@@ -1,0 +1,477 @@
+\documentclass[UTF8,a4paper,11pt,fontset=none]{ctexart}
+\usepackage[top=20mm,bottom=22mm,left=24mm,right=24mm]{geometry}
+\usepackage{amsmath,amssymb,mathtools,stmaryrd,listings,xcolor,xurl}
+\usepackage[unicode,colorlinks=true,linkcolor=teal!65!black,citecolor=teal!65!black,urlcolor=teal!65!black]{hyperref}
+\setCJKmainfont{Noto Serif CJK SC}
+\setCJKsansfont{Noto Sans CJK SC}
+\setCJKmonofont{Noto Sans Mono CJK SC}
+\hypersetup{pdftitle={从 persistent 绑定的复制到 GNI 的客户端替换}}
+\ctexset{section={format=\Large\bfseries,beforeskip=1.8ex,afterskip=.8ex}}
+\lstset{basicstyle=\small\ttfamily,columns=fullflexible,keepspaces=true,
+  xleftmargin=1.4em,aboveskip=.5em,belowskip=.5em,showstringspaces=false}
+\setlength{\emergencystretch}{2em}
+\raggedbottom
+\pagestyle{plain}
+\newcommand{\den}[1]{\llbracket #1\rrbracket}
+\newcommand{\fv}{\operatorname{FV}}
+\newcommand{\dom}{\operatorname{dom}}
+\newcommand{\proj}[2]{#1\vert_{#2}}
+\newcommand{\gni}{\mathrm{GNI}}
+\newcommand{\run}{\mathsf{run}}
+\newcommand{\boolt}{\mathsf{Bool}}
+\newcommand{\intt}{\mathsf{Int}}
+\newcommand{\tru}{\mathsf{true}}
+\newcommand{\fal}{\mathsf{false}}
+\newcommand{\semarr}{\mathbin{-\!\ast}}
+\newcommand{\sep}[2]{\mathop{\ast}\nolimits_{#1}\{#2\}}
+\newcommand{\overty}[2]{\{\nu:#1\mid #2\}}
+\newcommand{\underty}[2]{[\nu:#1\mid #2]}
+\newcommand{\outcomes}[1]{\mathcal V(#1)}
+\newcommand{\diag}{\operatorname{Diag}}
+\newcommand{\src}[1]{\nolinkurl{#1}}
+\begin{document}
+\begin{center}
+{\LARGE\bfseries 从 persistent 绑定的复制到 GNI 的客户端替换}
+\end{center}
+
+\section{Persistent 绑定的复制}
+
+\begin{align}
+ r\models\Box P
+ &\iff \exists\sigma.\ \{\sigma\}\sqsubseteq r\ \land\ \{\sigma\}\models P ,
+ \label{eq:box}\\
+ \den{\Box\tau}_{\Sigma}e
+ &:=\forall x.\bigl(\den{e\hookrightarrow^*x}_{\Sigma}
+       \Rightarrow\Box(\den{\tau}_{\Sigma,x:\lfloor\tau\rfloor}x)\bigr)
+       \qquad(x\text{ 新鲜}). \label{eq:term-persist}
+\end{align}
+式 \eqref{eq:box} 固定承载 $P$ 的环境投影。式 \eqref{eq:term-persist} 先把 $e$ 的返回值记为 $x$，
+再对包含 $x$ 的相关投影施加 $\Box$。\cite[定义 5.1、5.2]{ct}
+
+\paragraph{Capability 的乘积}
+\[
+ \begin{aligned}
+ \mathcal R&:=\{r\mid \exists D\subseteq_{\mathrm{fin}}\mathrm{Var}.\
+                           \varnothing\ne r\subseteq(D\to\mathrm{Value})\},\\
+ \dom(r)&:=\dom(\sigma)\quad(\sigma\in r),\qquad
+ \proj rX:=\{\proj\sigma X\mid\sigma\in r\},\\
+ r_1\sqsubseteq r_2&\iff \dom(r_1)\subseteq\dom(r_2)
+                         \ \land\ r_1=\proj{r_2}{\dom(r_1)} .
+ \end{aligned}
+\]
+论文用 $\mathcal R$ 表示全部 capability。每个 $r\in\mathcal R$ 中的环境都有同一个有限变量域 $D$。
+记幂集 $\mathcal P(A):=\{S\mid S\subseteq A\}$。\cite[定义 4.1]{ct}
+\[
+ \begin{aligned}
+ r_1\uparrow r_2
+ &\iff\forall\sigma_1\in r_1,\ \sigma_2\in r_2.\ \proj{\sigma_1}I=\proj{\sigma_2}I,
+       \qquad I=\dom(r_1)\cap\dom(r_2),\\
+ r_1\times r_2
+ &=\{\sigma_1\cup\sigma_2\mid\sigma_i\in r_i\}\qquad(r_1\uparrow r_2).
+ \end{aligned}
+\]
+取 $r_1=r_2=r$，重合变量域便是整个 $\dom(r)$。于是 \cite[附录 D]{ct}
+\[
+ r\uparrow r
+ \iff \forall\sigma,\sigma'\in r.\ \sigma=\sigma'
+ \iff r=\{\sigma_0\}\text{（某个 $\sigma_0$）},
+ \qquad \{\sigma_0\}\times\{\sigma_0\}=\{\sigma_0\}.
+\]
+
+\paragraph{复制规则}
+\[
+ \Gamma_x:=(x:\Box\tau),\quad S:=\{x\}\cup\fv(\tau),\qquad
+ r\models\Gamma_x\ \Longrightarrow\ \proj rS=\{\sigma\}\ \text{（某个 $\sigma$）}.
+\]
+\begin{equation}\label{eq:duplicate}
+ \underbrace{\{\sigma\}\times\{\sigma\}=\{\sigma\}\sqsubseteq r}_{\text{$*$ 两侧使用同一见证}}
+ \quad\Longrightarrow\quad
+ \Gamma_x\le_{\{x\}}\Gamma_x*\Gamma_x,\qquad
+ \frac{\Gamma_x*\Gamma_x\vdash e:\rho}{\Gamma_x\vdash e:\rho}.
+\end{equation}
+两处 $x$ 都读到 $\sigma(x)$，其联合取值为 $\{(\sigma(x),\sigma(x))\}=\{\sigma(x)\}^2$。
+式 \eqref{eq:duplicate} 沿用 context subsumption 的良构与支持条件。%
+\footnote{\src{Denotation/theories/Context.v} 中的
+\src{ctx_bind_persist_singleton_projection} 与 \src{ctx_bind_persist_star_dup}。}
+
+\paragraph{生成器}
+\[
+ f=\lambda u.\,\mathsf{genNat}(),\qquad \outcomes{t}:=\{v\mid t\hookrightarrow^*v\}.
+\]
+\[
+ \outcomes f=\{f\},\qquad \outcomes{f()}=\mathbb N,\qquad
+ \outcomes{\mathsf{let}\ x=f()\ \mathsf{in}\ (x,f())}=\mathbb N^2 .
+\]
+绑定时只产生一个闭包值。生成自然数的选择发生在每次调用时。
+
+\newpage
+\section{GNI 的 singleton denotation}
+
+\begin{align}
+ \run&:=\lambda h.\lambda l.e,\qquad
+ R_e(r):=\{\sigma[\nu\mapsto v]\mid\sigma\in r,\ \sigma(e)\hookrightarrow^*v\},
+ \nonumber\\
+ r_a&:=\{[h\mapsto a,l\mapsto b]\mid b\in L\}\qquad (a\in H),\nonumber\\
+ Q_a&:=\proj{R_e(r_a)}{\{l,\nu\}}
+      =\{[l\mapsto b,\nu\mapsto v]\mid b\in L,\ v\in\outcomes{\run\,a\,b}\}
+        \in\mathcal R .\label{eq:Q}
+\end{align}
+$h:H$ 为秘密输入，$l:L$ 为公开输入，$\nu:B$ 为新鲜结果变量。$H,L$ 非空，
+$\run$ 闭合、纯且全定义，非确定性选择发生在 $e$ 中。
+
+\paragraph{公开 capability 的集合}
+\begin{equation}\label{eq:GNI}
+ \boxed{\mathcal C:=\{Q_a\mid a\in H\}\in\mathcal P(\mathcal R)},\qquad
+ \gni(\run)\ :\!\iff\ \exists q\in\mathcal R.\ \mathcal C=\{q\}.
+\end{equation}
+\[
+ \sigma\in Q_a\iff
+   \exists b\in L,\ v\in B.\ \sigma=[l\mapsto b,\nu\mapsto v]\ \land\ \run\,a\,b\hookrightarrow^*v,
+ \qquad q\in\mathcal C\iff\exists a\in H.\ q=Q_a .
+\]
+$Q_a$ 的元素是环境，$\mathcal C$ 的元素是完整的 $Q_a$。公开输入 $b$ 在每个 $Q_a$ 内遍历整个 $L$。
+
+\paragraph{与逐输入 GNI 的等价性}
+\begin{equation}\label{eq:slices}
+ \begin{aligned}
+ |\mathcal C|=1
+ &\iff \forall a,a'\in H.\ Q_a=Q_{a'}\\
+ &\iff \forall a,a',b,v.\ \bigl((b,v)\in Q_a\iff(b,v)\in Q_{a'}\bigr)\\
+ &\iff \forall a,a',b.\ \outcomes{\run\,a\,b}=\outcomes{\run\,a'\,b}.
+ \end{aligned}
+\end{equation}
+这里 $(b,v)$ 简记 $[l\mapsto b,\nu\mapsto v]$。逆向按 $b$ 重建完整关系
+$Q_a=\bigcup_{b\in L}\{b\}\times\outcomes{\run\,a\,b}$。%
+\cite[第 9 节、附录 C]{morgan}\cite[第 2.3 节]{hhl}
+
+\paragraph{外层集合的笛卡尔积}
+\[
+ \diag(A):=\{(u,u)\mid u\in A\},\qquad A\times A:=\{(u,v)\mid u\in A,\ v\in A\}.
+\]
+\begin{equation}\label{eq:outer}
+ \underbrace{\{(Q_a,Q_a)\mid a\in H\}}_{\diag(\mathcal C)}
+ =
+ \underbrace{\{(Q_a,Q_{a'})\mid a,a'\in H\}}_{\mathcal C\times\mathcal C}
+ \iff \forall a,a'.\ Q_a=Q_{a'} \iff \gni(\run).
+\end{equation}
+左侧共享同一个秘密，右侧分别选择两个秘密。有序对的每个分量都是一份完整的 capability。
+
+\paragraph{两个比特程序}
+\begin{lstlisting}
+masked h l = l + (h xor genBit())
+parity h l = h xor l
+\end{lstlisting}
+\(\outcomes{\mathsf{genBit}()}=\{0,1\}\)。表中每一行均按式 \eqref{eq:Q} 取该程序的 $Q_0,Q_1$。
+\[
+ \begin{array}{c|c|c}
+ H=L=\{0,1\} & Q_0 & Q_1\\ \hline
+ \mathsf{masked}&
+ \multicolumn{2}{c}{\{(0,0),(0,1),(1,1),(1,2)\}}\\
+ \mathsf{parity}&\{(0,0),(1,1)\}&\{(0,1),(1,0)\}
+ \end{array}
+\]
+$\mathsf{masked}$ 满足 GNI。$\mathsf{parity}$ 在两个秘密下都能输出 $0,1$，
+但公开观测 $(0,1)$ 只出现在 $Q_1$ 中。
+
+\newpage
+\section{GNI 函数类型与客户端替换规则}
+
+\begin{equation}\label{eq:gni-type}
+ O_A:=\overty A\top,\qquad
+ \tau_{\gni}:=h:O_H\to l:O_L\semarr\sep{\{h\}}{O_B}.
+\end{equation}
+\begin{equation}\label{eq:sep}
+ r\models\den{\sep X\tau}_\Sigma e
+ \iff r\models\den\tau_\Sigma e\ \land\
+ \proj{R_e(r)}{X\cup\{\nu\}}=\proj rX\times\proj{R_e(r)}{\{\nu\}} .
+\end{equation}
+$\semarr$ 将公开参数与闭包组合为乘积。结果分离 $\sep X\tau$ 要求每个 $X$ 赋值与每个输出
+都有共同见证。取 $X\cup\fv(e)\subseteq\dom(\Sigma)\subseteq\dom(r)$，$\nu$ 新鲜。
+等价的 context logic 展开为
+\[
+ \begin{aligned}
+ P_Y&:=\mathsf{o}\,\operatorname{Atom}(Y.\{\top\}),\quad
+ \fv(Y.\{\top\})=Y,\quad \sigma\models Y.\{\top\}\quad(Y\subseteq\dom(\sigma)),\\
+ \den{\sep X\tau}_\Sigma e
+ &=\den\tau_\Sigma e\ \land\
+ \forall\nu.\bigl(\den{e\hookrightarrow^*\nu}_\Sigma\Rightarrow P_X*P_{\{\nu\}}\bigr).
+ \end{aligned}
+\]
+
+\paragraph{类型与 singleton}
+\[
+ \boxed{\ \mathbf 1\models\den{\tau_{\gni}}_{\varnothing}\run
+              \iff |\mathcal C|=1\ },\qquad \mathbf 1=\{\varnothing\}.
+\]
+\(\Rightarrow\) 取秘密资源 $\{[h\mapsto a],[h\mapsto a']\}$ 与公开资源 $\{[l\mapsto b]\}$。
+由式 \eqref{eq:sep}，
+\[
+ \outcomes{\run\,a\,b}
+ =\outcomes{\run\,a\,b}\cup\outcomes{\run\,a'\,b}
+ =\outcomes{\run\,a'\,b}
+ \ \overset{\forall a,a',b}{\Longrightarrow}\ |\mathcal C|=1.
+\]
+\(\Leftarrow\) 取 $r_H:=\proj r{\{h\}}$、$r_L:=\proj r{\{l\}}$ 且 $r=r_H\times r_L$。对每个 $[h\mapsto a']\in r_H$，
+\[
+ \exists(a,b)\in r.\ v\in\outcomes{\run\,a\,b}
+ \ \overset{\eqref{eq:slices}}{\Longrightarrow}\
+ \exists b.\ (a',b)\in r\ \land\ v\in\outcomes{\run\,a'\,b}.
+\]
+这给出式 \eqref{eq:sep} 所需的全部组合。该结果分离类型的定义见研究文稿
+\src{notes/result-separation-gni.tex}。
+
+\paragraph{客户端替换}
+\[
+ a_0\in H,\quad F_0:=\lambda s.\lambda q.\run\,a_0\,q,\quad
+ F:=\lambda s.\lambda q.\run\,s\,q,\quad C[G]:=t[p:=G].
+\]
+\begin{equation}\label{eq:rule}
+ \boxed{\displaystyle
+ \frac{\varnothing\vdash\run:\tau_{\gni}\qquad\Gamma\vdash C[F_0]:T}
+      {\Gamma\vdash C[F]:T}}\qquad\textsc{GNI-Client}
+\end{equation}
+$t$ 为客户端程序，$p$ 为其回调参数，代入避免变量捕获，$p$ 在 $\Gamma,T$ 中新鲜。$T$ 是公开的基础结果
+over/under 类型或其交。纯、全定义的客户端只通过应用观察回调，每次查询重新执行 $e$。
+式 \eqref{eq:rule} 是候选 typing rule，下节给出语义证明。结果分离与该规则均尚未纳入原生 Rocq 类型系统。
+
+\section{自适应查询的替换证明}
+
+\begin{equation}\label{eq:step}
+ v_i\in\outcomes{(F\,s_i)\,q_i}
+ \iff(q_i,v_i)\in Q_{s_i}
+ \overset{Q_{s_i}=Q_{a_0}}{\iff}(q_i,v_i)\in Q_{a_0}
+ \iff v_i\in\outcomes{(F_0\,s_i)\,q_i}.
+\end{equation}
+固定同一输入环境 $\sigma$ 与客户端自身的选择。匹配前 $i-1$ 个回答后，两侧发出相同的
+第 $i$ 个请求。式 \eqref{eq:step} 给出该步的见证。对有限查询次数归纳得到双向等价。
+\begin{align}
+ \sigma(C[F])\hookrightarrow^*v
+ &\iff \sigma(C[F_0])\hookrightarrow^*v,\label{eq:replay}\\
+ R_{C[F]}(r)&=R_{C[F_0]}(r).\label{eq:client-result}
+\end{align}
+代入同一公开基础 refinement，over 的上界与 under 的见证均可转移。%
+\footnote{\src{ContextBasicDenotation/theories/TermTLet.v} 中的
+\src{tm_eval_in_store_tlete_elim_core} 与 \src{tm_eval_in_store_tlete_intro_core} 给出
+\texttt{let} 求值的分解与组合。}
+
+\paragraph{一次选择由多个查询共享}
+\begin{lstlisting}
+make h = let z = genBit() in
+         fun x -> if h == 0 then z else (z xor x)
+probe h = let g = make h in
+          let u = g 0 in let v = g 1 in (u == v)
+\end{lstlisting}
+\[
+ \forall h,x\in\{0,1\}.\quad\outcomes{(\mathsf{make}\ h)\,x}=\{0,1\},\qquad
+ Q_0=Q_1=\{0,1\}^2 .
+\]
+\[
+ \begin{array}{c|c|c}
+ h & (g\,0,g\,1)\text{ 的联合取值} & \outcomes{\mathsf{probe}\ h}\\ \hline
+ 0 & \{(z,z)\mid z\in\{0,1\}\} & \{\tru\}\\
+ 1 & \{(z,1-z)\mid z\in\{0,1\}\} & \{\fal\}
+ \end{array}
+\]
+一次完整请求可以重新选择 $z$。在 \texttt{probe} 中，第一次回答已确定 $z$，第二次须沿用该值。
+
+\section{预测游戏 \texorpdfstring{\texttt{challenge}}{challenge}}
+
+\begin{lstlisting}
+challenge run predict l =
+  let h = genBool() in
+  let ask = fun x -> run h x in
+  let guess = predict ask l in guess == h
+\end{lstlisting}
+Elton 中也有类似的猜测游戏 \cite[第 6.4 节，图 8]{elton}。
+
+\[
+ \mathbb B:=\{\fal,\tru\}=\outcomes{\mathsf{genBool}()},\quad
+ k_0:=\lambda x.\run\,\fal\,x,\quad
+ D_b:=\outcomes{\mathsf{predict}\,k_0\,b}\ne\varnothing .
+\]
+固定 $l=b$，令 $C[G]:=\mathsf{challenge}\ G\ \mathsf{predict}\ b$。
+\texttt{predict} 全定义，仅通过 \texttt{ask} 观察 $h$。参考程序的比较仍读取真实的 $h$。
+\begin{equation}\label{eq:predict-prod}
+ \begin{aligned}
+ \{(a,g)\mid a\in\mathbb B,\ g\in\outcomes{\mathsf{predict}\,(F_0\,a)\,b}\}
+   &=\mathbb B\times D_b,\\
+ g\in D_b\quad &\Longrightarrow\quad
+   (g,g),(\neg g,g)\in\mathbb B\times D_b,\\
+ \outcomes{C[F_0]}&=\{(g\mathbin{\mathtt{==}}a)\mid(a,g)\in\mathbb B\times D_b\}
+   =\{\tru,\fal\}.
+ \end{aligned}
+\end{equation}
+两个有序对分别给出猜对和猜错的见证。由式 \eqref{eq:client-result}，
+\begin{equation}\label{eq:challenge}
+ \mathsf{challenge}\ \run\ \mathsf{predict}
+ :l:O_L\semarr\underty{\boolt}{\top}.
+\end{equation}
+
+\paragraph{自适应预测}
+\[
+ \mathsf{predict}\ k\ b=\mathsf{let}\ x=k\,b\ \mathsf{in}\ k\,x,\qquad
+ \outcomes{\mathsf{predict}\ k\ b}=\bigcup_{x\in\outcomes{k\,b}}\outcomes{k\,x}.
+\]
+式 \eqref{eq:step} 先匹配 $x$，再匹配实参为 $x$ 的回答。
+
+\paragraph{逆向不成立}
+\[
+ \run\,\fal\,x=0,\quad\run\,\tru\,x=\mathsf{genBit}(),\qquad
+ (x,1)\in Q_{\tru}\setminus Q_{\fal}.
+\]
+两个秘密都允许对所有查询回答 $0$。沿这条路径固定相同猜测 $g$，则 $h=g$ 和 $h=\neg g$
+仍给出两种结果。故式 \eqref{eq:challenge} 无法反推 GNI。
+
+\newpage
+\section{自适应配置生成器 \texorpdfstring{\texttt{generateConfig}}{generateConfig}}
+
+\begin{lstlisting}
+generateConfig run chooseNext n =
+  let s = chooseWord n in
+  let ask = fun q -> run s q in
+  let rec fill i config =
+    if i == n then encode config
+    else let j = chooseNext ask config in
+         fill (i + 1) (set config j (bit s i))
+  in fill 0 empty
+\end{lstlisting}
+\[
+ \outcomes{\mathsf{chooseWord}\ n}=\{0,1\}^n,\qquad
+ \mathsf{encode}:\{0,1\}^n\xrightarrow{\ \sim\ }\{0,\ldots,2^n-1\}.
+\]
+\[
+ \mathsf{bit}(s,i):=s_i,\quad \mathsf{empty}:=\varnothing,\quad
+ \mathsf{set}(A,j,v):=A[j\mapsto v],\quad 0^n:=(0)_{0\le i<n}.
+\]
+全定义的公开策略 \texttt{chooseNext} 可查询回调，每次返回一个尚未设置的位置。
+固定目标配置 $w\in\{0,1\}^n$，用参考回调逐步构造见证。
+\begin{equation}\label{eq:fill}
+ \begin{aligned}
+ k_0&:=\lambda q.\run\,0^n\,q,\qquad A_0:=\varnothing,\\
+ j_i&\in\outcomes{\mathsf{chooseNext}\,k_0\,A_i}
+       \subseteq\{0,\ldots,n-1\}\setminus\dom(A_i),\\
+ A_{i+1}&:=A_i[j_i\mapsto w_{j_i}],\qquad
+ s^*_i:=w_{j_i}\quad(0\le i<n).
+ \end{aligned}
+\end{equation}
+取 $C[G]:=\mathsf{generateConfig}\ G\ \mathsf{chooseNext}\ n$。在入口选定 $s^*$，逐步重现 $j_i$，得到
+\[
+ \mathsf{set}(A_i,j_i,s^*_i)=A_{i+1},\qquad
+ \dom(A_n)=\{0,\ldots,n-1\},\qquad A_n=w .
+\]
+\begin{equation}\label{eq:generator}
+ \begin{gathered}
+ \{0,\ldots,2^n-1\}
+ =\{\mathsf{encode}(w)\mid w\in\{0,1\}^n\}
+ \subseteq\outcomes{C[F_0]}\overset{\eqref{eq:client-result}}{=}\outcomes{C[F]},\\
+ \mathsf{generateConfig}\ \run\ \mathsf{chooseNext}\ n:\underty{\intt}{0\le\nu<2^n}.
+ \end{gathered}
+\end{equation}
+本例与下节的 \texttt{retry} 为本文构造的用例。
+生成器的覆盖类型见 \cite{coverage}。
+
+\paragraph{策略能读出种子时}
+\[
+ n=2,\quad j_0=s_0\quad\Longrightarrow\quad w_{s_0}=s_0
+ \quad\Longrightarrow\quad (w_0,w_1)=(1,0)\text{ 不可达}.
+\]
+
+\section{有界重试 \texorpdfstring{\texttt{retry}}{retry}}
+
+\begin{lstlisting}
+retry run h n =
+  let rec attempt i =
+    if i == n then n
+    else if run h i then i else attempt (i + 1)
+  in attempt 0
+\end{lstlisting}
+\begin{equation}\label{eq:retry-premise}
+ \run:\tau_{\gni},\qquad
+ \forall i\in\{0,\ldots,n-1\}.\quad\outcomes{\run\,a_0\,i}=\{\fal,\tru\}.
+\end{equation}
+在 $h=a_0$ 的局部递归定义中，取 $A_i:=\{v\mid\mathsf{attempt}\ i\hookrightarrow^*v\}$。对剩余次数归纳可得
+\[
+ A_n=\{n\},\qquad
+ A_i=\underbrace{\{i\}}_{\text{本次成功}}\cup
+     \underbrace{A_{i+1}}_{\text{本次失败}}
+      =\{i,\ldots,n\}.
+\]
+\begin{equation}\label{eq:retry-type}
+ \begin{gathered}
+ \outcomes{\mathsf{retry}\ \run\ h\ n}
+ \overset{\eqref{eq:client-result}}{=}A_0=\{0,\ldots,n\},\\
+ \mathsf{retry}\ \run\ h\ n:
+ \overty{\intt}{0\le\nu\le n}\ \sqcap\ \underty{\intt}{0\le\nu\le n}.
+ \end{gathered}
+\end{equation}
+
+\paragraph{比较两种调用方式}
+\[
+ \begin{array}{l|c}
+ n\ge2 & \text{循环的可达返回值}\\ \hline
+ \text{每次调用独立执行 }\mathsf{genBool}() & \{0,\ldots,n\}\\
+ \mathsf{let}\ z=\mathsf{genBool}()\ \mathsf{in}\ \mathsf{retry}\,(\lambda h.\lambda i.z)\,h\,n
+ & \{0,n\}
+ \end{array}
+\]
+共享 $z$ 时，第一次失败已确定以后每次都会失败。另若 $\run\,h\,i=\tru$，则满足 GNI，
+但对 $n>0$ 只能返回 $0$。式 \eqref{eq:retry-premise} 提供了失败所需的见证。
+
+\section{共享闭包的联合覆盖}
+
+\begin{lstlisting}
+bounded h = let n = h + genNat() in fun x -> x + min(n, genNat())
+cached  h = let n = genNat()     in fun x -> x + n
+use make h K =
+  let g = make h in
+  let x = g 0 in let y = g 0 in K x y
+\end{lstlisting}
+\[
+ \begin{aligned}
+ Q_h^{\mathsf{make}}&:=\{(x,v)\in\mathbb N^2\mid(\mathsf{make}\ h)\,x\hookrightarrow^*v\},\\
+ J_h^{\mathsf{make}}&:=\{(i,j)\in\mathbb N^2\mid\exists g.\
+       \mathsf{make}\ h\hookrightarrow^*g\ \land\ g\,0\hookrightarrow^*i\ \land\ g\,0\hookrightarrow^*j\}.
+ \end{aligned}
+\]
+两次调用共用同一个闭包见证 $g$。两段程序的单次关系满足
+$Q_h^{\mathsf{bounded}}=Q_h^{\mathsf{cached}}=\{(x,v)\in\mathbb N^2\mid v\ge x\}$。
+\[
+ \begin{aligned}
+ J_h^{\mathsf{bounded}}&=\bigcup_{n\ge h}\{0,\ldots,n\}^2=\mathbb N^2,
+ & (i,j)&\in\{0,\ldots,\max(h,i,j)\}^2,\\
+ J_h^{\mathsf{cached}}&=\bigcup_{n\ge0}\{(n,n)\}=\diag(\mathbb N),
+ & (0,1)&\notin\diag(\mathbb N).
+ \end{aligned}
+\]
+对 \texttt{bounded}，共同的构造见证 $n=\max(h,i,j)$ 足以实现任意 $(i,j)$。令
+$U:=\underty{\mathsf{Nat}}{\top}$，得到该实例的语义规则
+\[
+ \frac{(x:U)*(y:U)\ \vdash K\,x\,y:\rho}
+      {h:O_{\mathsf{Nat}}\ \vdash\mathsf{use}\ \mathsf{bounded}\ h\ K:\rho}.
+\]
+$K$ 是仅使用这两个参数的全定义后续程序，$\rho$ 为基础结果类型。
+取 $K\,x\,y=(x\ne y)$，两种闭包分别给出
+\[
+ \outcomes{\mathsf{use}\ \mathsf{bounded}\ h\ K}=\{\tru,\fal\},\qquad
+ \outcomes{\mathsf{use}\ \mathsf{cached}\ h\ K}=\{\fal\}.
+\]
+
+\begin{thebibliography}{9}\small\raggedright\setlength{\itemsep}{.15em}
+\bibitem{ct} Zhe Zhou, Benjamin Delaware, Suresh Jagannathan.
+\href{https://arxiv.org/pdf/2611.13471}{Context Types: Bunched Modalities for Unifying Safety and Reachability}.
+2026.
+\bibitem{morgan} Carroll Morgan.
+\href{https://cgi.cse.unsw.edu.au/~carrollm/probs/Papers/Morgan-06.pdf}{The Shadow Knows: Refinement of Ignorance in Sequential Programs}.
+2006.
+\bibitem{hhl} Thibault Dardinier, Peter Müller.
+\href{https://pm.inf.ethz.ch/publications/DardinierMueller24.pdf}{Hyper Hoare Logic: (Dis-)Proving Program Hyperproperties}.
+PLDI 2024.
+\bibitem{coverage} Zhe Zhou, Ashish Misra, Benjamin Delaware, Suresh Jagannathan.
+\href{https://www.cs.purdue.edu/homes/suresh/papers/pldi23.pdf}{Covering All the Bases: Type-Based Verification of Test Input Generators}.
+PLDI 2023.
+\bibitem{elton} Kwing Hei Li, Alejandro Aguirre, Philipp G. Haselwarter, Joseph Tassarotti, Lars Birkedal.
+\href{https://arxiv.org/pdf/2607.13459}{Elton: Urn Resources for Reasoning about Adversarial Probabilistic Programs}.
+arXiv:2607.13459, 2026.
+\end{thebibliography}
+\end{document}
+

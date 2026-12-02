@@ -1,0 +1,394 @@
+\documentclass[UTF8,a4paper,11pt,fontset=fandol]{ctexart}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,stmaryrd,mathtools}
+\usepackage{xcolor,hyperref,xurl,listings,booktabs,tabularx}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
+\setlength{\emergencystretch}{3em}
+\lstset{basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,
+  breaklines=true,frame=single}
+\newcommand{\Den}[1]{\llbracket#1\rrbracket}
+\newcommand{\dom}{\operatorname{dom}}
+\newcommand{\FV}{\operatorname{FV}}
+\newcommand{\Fib}{\operatorname{Fiber}}
+\newcommand{\Over}[2]{\{\nu:#1\mid#2\}}
+\newcommand{\Sep}[2]{\mathop{\ast}\nolimits_{#1}\{#2\}}
+\newcommand{\typedot}[2]{#1.\{#2\}}
+\newcommand{\GNI}{\operatorname{GNI}}
+\newcommand{\proofnote}{\footnote{本命题的数学证明见正文；当前没有对应的 Rocq 定理及机器检查证明。}}
+\theoremstyle{definition}
+\newtheorem{definition}{定义}[section]
+\newtheorem{proposition}[definition]{命题}
+\newtheorem{theorem}[definition]{定理}
+\title{GNI 的输出 capability 单例语义}
+\author{}
+\date{2026年11月11日}
+\begin{document}
+\maketitle
+
+\section{Environment、capability 与 capability 的集合}
+
+沿用 Context Types 的 capability 定义及结果变量 $\nu$
+\cite[Definitions~4.1--4.3]{context}。
+一个 environment $\sigma$ 将有限个变量映射到普通程序值：
+\[
+ \sigma:\mathrm{Var}\rightharpoonup\mathrm{Val}.
+\]
+若 $\nu:B$，则 $\sigma(\nu)$ 是一个 $B$ 类型的值。
+一个 capability $r$ 是非空 environment 集合，且其中所有 environment 具有相同定义域：
+\[
+ r\neq\varnothing,\qquad
+ \forall\sigma_1,\sigma_2\in r.\quad
+ \dom(\sigma_1)=\dom(\sigma_2)=\dom(r).
+\]
+用 $\mathcal R$ 表示所有 capability 的集合。
+
+本文还使用辅助集合 $\mathcal C\subseteq\mathcal R$，
+其中每个元素本身是一个 capability。三个层次分别为：
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lXX@{}}
+\toprule
+对象 & 元素或绑定 & 例子\\
+\midrule
+environment $\sigma$ & 变量绑定到一个程序值
+  & $[\nu\mapsto\mathsf{false}]$\\
+capability $q$ & environment
+  & $\{[\nu\mapsto\mathsf{false}],[\nu\mapsto\mathsf{true}]\}$\\
+辅助集合 $\mathcal C$ & capability
+  & $\{q\}$\\
+\bottomrule
+\end{tabularx}
+\end{center}
+单例集合 $\mathcal C=\{q\}$ 可以包含一个具有多个 environment 的 capability $q$。
+
+投影、fiber 与资源序沿用已有记号：
+\[
+ r|_X:=\{\sigma|_X\mid\sigma\in r\},\qquad
+ \Fib(r,X,a):=\{\sigma\in r\mid\sigma|_X=a\},
+ \quad a\in r|_X,
+\]
+\[
+ r_1\sqsubseteq r_2
+ \Longleftrightarrow
+ \dom(r_1)\subseteq\dom(r_2)
+ \land r_1=r_2|_{\dom(r_1)}.
+\]
+本文的乘积用于不相交的变量域：
+\[
+ r_1\times r_2
+ :=\{\sigma_1\cup\sigma_2\mid\sigma_1\in r_1,\ \sigma_2\in r_2\}.
+\]
+
+\section{固定公开输入后的 GNI 定义}
+
+设 $f=\lambda h.\lambda l.e$ 为闭合纯函数，秘密输入域 $H$ 与公开输入域 $L$ 非空，
+输出属于基础类型 $B$。允许函数体进行非确定性计算。
+沿用论文的全定义性与基础类型 guard；特别地，
+\[
+ \forall a\in H.\ \forall b\in L.\ \exists v:B.\quad
+ f\,a\,b\hookrightarrow^*v.
+\]
+观察包含全部可能返回值。
+
+\begin{definition}[输出 capability]
+固定公开输入 $l=b$，对秘密输入 $h=a$ 定义
+\[
+ \boxed{
+ r^\nu_{a,b}:=
+ \{[\nu\mapsto v]\mid f\,a\,b\hookrightarrow^*v\}.
+ }
+\]
+全定义性保证该集合非空。其每个 environment 的定义域均为 $\{\nu\}$，
+并将 $\nu$ 绑定到一个 $B$ 类型的值。
+\end{definition}
+
+\begin{definition}[输出 capability 的集合]\label{def:family}
+收集全部秘密输入对应的输出 capability：
+\[
+ \boxed{\mathcal C_b:=\{r^\nu_{a,b}\mid a\in H\}.}
+\]
+$\mathcal C_b$ 是以 capability 为元素的非空集合。
+相等的输出 capability 在这个集合中是同一个元素。
+\end{definition}
+
+\begin{definition}[GNI 的单例语义]\label{def:gni}
+\[
+ \boxed{
+ \GNI(f)
+ \Longleftrightarrow
+ \forall b\in L.\ \exists r^\nu_b\in\mathcal R.\quad
+ \mathcal C_b=\{r^\nu_b\}.
+ }
+\]
+这里唯一的元素 $r^\nu_b$ 是公开输入 $b$ 对应的完整输出 capability；
+它可以包含多个可能输出。
+\end{definition}
+
+输入和输出的完整关系另记为
+\[
+ r_b:=
+ \bigcup_{a\in H}
+ \{[h\mapsto a,\nu\mapsto v]\mid[\nu\mapsto v]\in r^\nu_{a,b}\}.
+\]
+$r_b$ 的所有 environment 均具有定义域 $\{h,\nu\}$。因此
+\[
+ r^\nu_{a,b}
+ =\Fib(r_b,\{h\},[h\mapsto a])|_{\{\nu\}}.
+\]
+
+\begin{theorem}[三种 GNI 刻画等价]\label{thm:gni}
+在上述前提下，以下三个条件等价：
+\begin{align}
+ &\forall b\in L.\ \exists r^\nu_b.\quad
+       \mathcal C_b=\{r^\nu_b\};\label{eq:gni-singleton}\\
+ &\forall b\in L.\ \forall a_1,a_2\in H.\quad
+       r^\nu_{a_1,b}=r^\nu_{a_2,b};\label{eq:gni-equal}\\
+ &\forall b\in L.\quad
+       r_b=r_b|_{\{h\}}\times r_b|_{\{\nu\}}.\label{eq:gni-product}
+\end{align}
+条件成立时，唯一的共同输出 capability 为 $r^\nu_b=r_b|_{\{\nu\}}$。
+\proofnote
+\end{theorem}
+\begin{proof}
+固定 $b$。集合 $\mathcal C_b$ 恰好收集所有 $r^\nu_{a,b}$；
+由于 $H$ 非空，它是单例当且仅当这些 capability 全部相等。
+这证明式~\eqref{eq:gni-singleton} 与式~\eqref{eq:gni-equal} 等价。
+
+若这些 capability 都等于 $q$，则按 $r_b$ 的定义，
+\[
+ r_b=\{[h\mapsto a]\mid a\in H\}\times q.
+\]
+全定义性保证所有秘密输入均出现在 $r_b$ 中，故两侧因子分别为
+$r_b|_{\{h\}}$ 和 $r_b|_{\{\nu\}}$，得到式~\eqref{eq:gni-product}。
+反向固定乘积中的任意秘密输入 $a$，该 fiber 的输出投影就是
+$r_b|_{\{\nu\}}$，故所有 $r^\nu_{a,b}$ 相等。
+\end{proof}
+
+\section{与 persistence 的单例条件}
+
+论文的 persistence modality 定义为
+\[
+ r\models\Box P
+ \Longleftrightarrow
+ \exists\sigma.\quad
+ \{\sigma\}\sqsubseteq r\ \land\ \{\sigma\}\models P.
+\]
+它通过 singleton environment 固定承载 $P$ 的相关观察
+\cite[Definition~5.1]{context}。\footnote{已有 Rocq 刻画：
+\nolinkurl{ContextLogic/theories/FormulaConnectives.v}，
+\texttt{res\_models\_persist\_iff}。
+程序项的 persistence 解释位于
+\nolinkurl{Denotation/theories/TypeDenote.v} 的 \texttt{CTPersist} 分支。}
+对于程序项，Definition~5.2 先将完整求值结果绑定到新鲜变量，再施加 persistence：
+\[
+ \Den{\Box\tau}_\Sigma e
+ :=
+ \forall\nu.\left(
+ \Den{e\hookrightarrow^*\nu}_\Sigma
+ \Rightarrow
+ \Box\bigl(\Den{\tau}_{\Sigma,\nu:\lfloor\tau\rfloor}\nu\bigr)
+ \right).
+\]
+
+对于输入或输出的基础类型 $A$，统一记 $O_A:=\Over{A}{\top}$。
+在基础类型与全定义 guard 下，
+$\Box O_B$ 要求完整结果的 $\{\nu\}$ 投影为单例。
+对于一般内部类型 $\tau$，persistence 还涉及 $\FV(\tau)$ 的声明支持。
+两个定义中的单例条件作用于以下对象：
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lXX@{}}
+\toprule
+性质 & 被要求为单例的集合 & 唯一元素\\
+\midrule
+persistence & 相关观察的 environment 集合 & 一个 environment\\
+结果独立性 & $\mathcal C_b$，输出 capability 的集合 & 一个输出 capability\\
+\bottomrule
+\end{tabularx}
+\end{center}
+GNI 的共同输出 capability 可以包含多个 environment。
+$\mathcal C_b=\{r^\nu_b\}$ 是 denotational semantics 中的集合论条件；
+程序变量继续绑定普通程序值，原有 $\Box$ 保持论文的解释。
+
+\section{一般结果分离类型的 Denotational Semantics}
+
+\subsection{从任意结果资源提取输出 capability}
+
+设 $s$ 是一个 capability，
+$X\subseteq\dom(s)$、$\nu\in\dom(s)$ 且 $\nu\notin X$。定义
+\[
+ \boxed{
+ \mathcal C_X(s)
+ :=
+ \{\Fib(s,X,a)|_{\{\nu\}}\mid a\in s|_X\}.
+ }
+\]
+每个实际出现的 $a$ 都对应非空 fiber；投影得到一个定义域为 $\{\nu\}$ 的 capability。
+$\mathcal C_X(s)$ 因而是非空的 capability 集合。
+
+\begin{proposition}[单例条件与结果分离]\label{prop:sep}
+以下条件等价：
+\begin{align}
+ &\exists q\in\mathcal R.\quad\mathcal C_X(s)=\{q\};\label{eq:family}\\
+ &\forall a\in s|_X.\quad
+   \Fib(s,X,a)|_{\{\nu\}}=s|_{\{\nu\}};\label{eq:fiber}\\
+ &s|_{X\cup\{\nu\}}=s|_X\times s|_{\{\nu\}}.\label{eq:product}
+\end{align}
+条件成立时，唯一的 $q$ 为 $s|_{\{\nu\}}$。
+\proofnote
+\end{proposition}
+\begin{proof}
+所有 $X$ fiber 的并集为 $s$，因此
+\[
+ s|_{\{\nu\}}
+ =
+ \bigcup_{a\in s|_X}\Fib(s,X,a)|_{\{\nu\}}.
+\]
+若这些输出 capability 组成单例集合 $\{q\}$，并集就等于 $q$；
+这证明式~\eqref{eq:family} 与式~\eqref{eq:fiber} 等价。
+式~\eqref{eq:fiber} 要求每个出现的 $X$ 赋值都兼容每个出现的输出，
+恰好给出式~\eqref{eq:product}。
+\end{proof}
+
+\subsection{类型语法与程序项解释}
+
+沿用结果分离类型记号 $\Sep{X}{\tau}$ \cite{result-separation}。
+$X$ 是已绑定变量的有限集合，表示结果需要与其联合取值分离。
+已有 $\typedot{X}{\tau}$ 保留 fiber 解释。
+结果分离构造的擦除与支持为
+\[
+ \lfloor\Sep{X}{\tau}\rfloor=\lfloor\tau\rfloor,\qquad
+ \FV(\Sep{X}{\tau})=X\cup\FV(\tau).
+\]
+
+对于新鲜结果变量 $\nu$，定义完整结果 capability：
+\[
+ R_e(r):=
+ \{\sigma[\nu\mapsto v]\mid
+   \sigma\in r,\ \sigma(e)\hookrightarrow^*v\}.
+\]
+保留基础类型、全定义性及良构 guard，
+并要求 $X\subseteq\dom(\Sigma)\subseteq\dom(r)$。
+\begin{definition}[结果分离类型的单例解释]\label{def:result-type}
+\[
+\boxed{\begin{aligned}
+r\models\Den{\Sep{X}{\tau}}_\Sigma e
+\Longleftrightarrow{}&
+r\models\Den{\tau}_\Sigma e\\
+&{}\land
+\exists q\in\mathcal R.\quad
+\mathcal C_X(R_e(r))=\{q\}.
+\end{aligned}}
+\]
+\end{definition}
+内部类型在整个输入资源上检查。
+附加的单例条件要求所有固定 $X$ 后得到的输出 capability 相同。
+由命题~\ref{prop:sep} 和全定义性
+$R_e(r)|_X=r|_X$，它等价于已有的结果分离条件
+\[
+ R_e(r)|_{X\cup\{\nu\}}
+ =r|_X\times R_e(r)|_{\{\nu\}}.
+\]
+共同 capability $q$ 由完整求值结果确定；类型接口无需给出它的 exact refinement。
+
+\subsection{完整 GNI 函数类型}
+
+对于前述闭合函数 $f=\lambda h.\lambda l.e$，完整类型为
+\[
+ \boxed{
+ \tau_{\mathrm{GNI}}
+ :=
+ h:O_H\to l:O_L-\!\ast
+ \bigl(\Sep{\{h\}}{O_B}\bigr).
+ }
+\]
+分离箭头沿用论文对参数与 closure 的解释。
+在词法 closure 支持为 $C$ 的接口处，$\ast\{\tau\}$ 可作为
+$\Sep{C}{\tau}$ 的缩写。
+
+\begin{proposition}[函数类型与单例 GNI]\label{prop:function}
+沿用论文 Section~5.2 的非确定性函数类型解释，并满足第二节的前提时，
+\[
+ \{\varnothing\}\models\Den{\tau_{\mathrm{GNI}}}_{\varnothing}f
+ \Longleftrightarrow
+ \forall b\in L.\ \exists r^\nu_b.\quad
+ \mathcal C_b=\{r^\nu_b\}.
+\]
+\proofnote
+\end{proposition}
+\begin{proof}
+正向取任意两个秘密值和单例公开输入资源 $\{[l\mapsto b]\}$。
+箭头解释要求函数体在对应乘积资源上满足结果分离；
+定义~\ref{def:result-type} 保证这两个秘密值的输出 capability 相同，
+由定理~\ref{thm:gni} 得到右侧条件。
+
+反向，假设每个公开输入 $b$ 都有共同输出 capability $r^\nu_b$。
+任取非空秘密资源 $r_H$ 和独立公开资源 $r_L$，则每个秘密值都能产生
+\[
+ q=\bigcup_{[l\mapsto b]\in r_L}r^\nu_b
+\]
+中的全部输出。因此 $\mathcal C_{\{h\}}(R_e(r_H\times r_L))=\{q\}$。
+对所有允许的参数资源量化，得到函数类型。
+论文 Section~5.2 引入的函数结果变量通过投影处理，保留上述输入与输出关系。
+\end{proof}
+公开输入单例资源属于函数类型量化的范围；这使该类型能够逐个公开输入检查 GNI。
+
+\section{例子}
+
+\subsection{具有多个可能输出的独立生成器}
+取 $H=L=B=\mathsf{bool}$，使用已有的纯非确定性原语 \texttt{genbool}：
+\begin{lstlisting}
+secure = fun h -> fun l ->
+  let u = () in
+  let c = genbool(u) in c
+\end{lstlisting}
+对所有 $a,b$，
+\[
+ r^\nu_{a,b}
+ =
+ q:=
+ \{[\nu\mapsto\mathsf{false}],[\nu\mapsto\mathsf{true}]\},
+ \qquad
+ \mathcal C_b=\{q\}.
+\]
+因此 $|\mathcal C_b|=1$，同时 $|q|=2$。
+该程序满足定义~\ref{def:gni}，其完整函数类型为
+\[
+ h:O_{\mathsf{bool}}\to
+ l:O_{\mathsf{bool}}-\!\ast
+ \bigl(\Sep{\{h\}}{O_{\mathsf{bool}}}\bigr).
+\]
+
+\subsection{返回秘密输入}
+取同样的布尔输入与结果类型：
+\begin{lstlisting}
+leak = fun h -> fun l -> h
+\end{lstlisting}
+对任意公开输入 $b$，
+\[
+ r^\nu_{\mathsf{false},b}=\{[\nu\mapsto\mathsf{false}]\},
+ \qquad
+ r^\nu_{\mathsf{true},b}=\{[\nu\mapsto\mathsf{true}]\},
+\]
+\[
+ \mathcal C_b=
+ \bigl\{
+   \{[\nu\mapsto\mathsf{false}]\},
+   \{[\nu\mapsto\mathsf{true}]\}
+ \bigr\}.
+\]
+此时每个输出 capability 都是单例，
+而 $\mathcal C_b$ 包含两个不同的 capability，故 GNI 条件不成立。
+
+\begin{thebibliography}{9}
+\raggedright
+\bibitem{context}
+\emph{Context Types: Bunched Modalities for Unifying Safety and Reachability}.
+用户提供的 28 页论文，July 2026。
+Definitions~4.1--4.3（第13--15页）；
+Definitions~5.1--5.2（第19--20页）；
+Section~5.2（第20--21页）。
+\bibitem{result-separation}
+\emph{Context Types 中的结果分离类型与 GNI}.
+\nolinkurl{notes/result-separation-gni.tex}。
+结果分离构造 $\Sep{X}{\tau}$、完整结果 fiber 族及其乘积语义。
+\end{thebibliography}
+\end{document}
