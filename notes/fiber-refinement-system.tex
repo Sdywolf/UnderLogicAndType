@@ -1,0 +1,971 @@
+\documentclass[UTF8,a4paper,11pt,fontset=fandol]{ctexart}
+\usepackage[margin=23mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,stmaryrd}
+\usepackage{booktabs,tabularx,enumitem,xcolor,hyperref,xurl}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
+\setlength{\emergencystretch}{3em}
+\setlist{nosep,leftmargin=2em}
+\newcommand{\Den}[1]{\llbracket #1\rrbracket}
+\newcommand{\FV}{\operatorname{FV}}
+\newcommand{\dom}{\operatorname{dom}}
+\newcommand{\Fib}{\operatorname{Fiber}}
+\newcommand{\Eq}[1]{\operatorname{Eq}_{#1}}
+\newcommand{\dotty}[2]{#1.\{#2\}}
+\newcommand{\refine}[2]{\{\nu:#1\mid #2\}}
+\newcommand{\Low}{\mathsf{Low}}
+\newcommand{\NI}{\mathsf{NI}}
+\newcommand{\ite}{\operatorname{ite}}
+\newcommand{\Valid}{\operatorname{Valid}}
+\newcommand{\dturn}{\vdash_{\mathrm D}}
+\newcommand{\aturn}{\vdash_{\mathrm A}}
+\newcommand{\mathnote}{\footnote{本结论在本文中给出数学证明，尚无对应的 Rocq 定理声明及机器检查证明。}}
+\newtheorem{definition}{定义}[section]
+\newtheorem{lemma}[definition]{引理}
+\newtheorem{theorem}[definition]{定理}
+\title{带 fiber、dot 与 persistence 的 Refinement Type System\\
+\large 类型语义、组合式推导与可判定检查}
+\author{}
+\date{2026年10月22日}
+\begin{document}
+\maketitle
+
+\section{Syntax}\label{sec:syntax}
+
+\subsection{程序片段}
+
+本系统使用纯函数、确定性的一阶 Core Language。基础值为数学整数与布尔值，
+函数参数和返回值均属于基础类型。函数声明带有基础类型签名，refinement 函数规格用于
+检查声明及表达式的行为。函数集合记为 $\mathcal F$。
+\begin{align*}
+ b&::=\mathsf{int}\mid\mathsf{bool},\\
+ v&::=n\mid\mathsf{true}\mid\mathsf{false}\mid x,\\
+ e&::=v\mid\mathsf{op}(\bar e)\mid
+       \mathsf{let}\ x=e\ \mathsf{in}\ e\\
+   &\quad\mid\mathsf{if}\ e\ \mathsf{then}\ e\ \mathsf{else}\ e
+       \mid f(\bar e),\\
+ d&::=f(x_1:b_1,\ldots,x_n:b_n):b=e,\\
+ \mathcal F&::=d_1,\ldots,d_m.
+\end{align*}
+词法作用域、按值求值及变量代入采用标准定义。所有函数调用必须具有正确的基础类型。
+第~\ref{sec:decidable} 节对可判定检查要求调用图无环。
+更一般的递归声明可以在操作语义中解释；其全定义性需要独立证明。
+
+线性整数运算包括加法、减法、整数常数乘法 $k\cdot e$、比较和布尔运算。
+条件表达式允许两个执行选择不同分支。数学整数的取值范围无限。
+基础类型系统在 refinement 检查之前检查全部程序语法，包括不可达分支。
+
+\subsection{Qualifier syntax}
+
+qualifier 使用带显式支持域的谓词。可判定片段采用无量词线性整数算术及布尔逻辑：
+\begin{align*}
+ t&::=n\mid x\mid\nu\mid t+t\mid t-t\mid k\cdot t
+       \mid\ite(\phi,t,t),\\
+ \phi&::=\top\mid\bot\mid q\mid t=t\mid t<t\mid t\le t
+       \mid\neg\phi\mid\phi\land\phi\mid\phi\lor\phi
+       \mid X.\{\phi\}.
+\end{align*}
+$q$ 表示布尔变量或良构布尔表达式；布尔等式与布尔 $\ite$ 同样允许。
+每个 qualifier 带有包含其实际自由变量的声明支持。
+$X$ 是有限变量集合；$X.\{\phi\}$ 将 $X$ 加入 qualifier 的声明支持。
+qualifier 的满足关系在第~\ref{sec:semantics} 节定义。
+
+\subsection{Type syntax 与上下文}
+
+\begin{definition}[类型语法]
+\begin{align*}
+ \rho&::=\refine{b}{\phi}\mid\dotty{X}{\rho}\mid\Box\rho,\\
+ \tau&::=(x_1:\rho_1)\to\cdots\to(x_n:\rho_n)\to\rho,\\
+ \Gamma&::=\varnothing\mid\Gamma,x:\rho.
+\end{align*}
+$\rho$ 是结果类型，$\tau$ 是一阶函数签名。后续参数类型可以引用之前的参数，
+返回类型可以引用全部参数。$\nu$ 在 refinement 中绑定；dot 中的 $X$ 为已绑定自由变量集合。
+\end{definition}
+
+上下文通过逗号组合。
+结果类型的三个构造依次为 refinement、类型层面的 dot 和 persistence。
+类型层面的 dot 可以嵌套在 persistence 内部，persistence 也可以嵌套在 dot 内部。
+函数值不出现在程序数据或结果类型中；本系统的 persistence 作用于基础结果类型。
+高阶函数与函数值的 persistence 属于第~\ref{sec:boundary} 节讨论的扩展范围。
+
+\subsection{声明支持、类型擦除与良构条件}
+
+$\FV$ 表示声明支持；对于未显式扩充支持的谓词，它等于通常的自由变量集合。
+qualifier-dot 的支持由
+\[
+ \FV(X.\{\phi\})=X\cup\FV(\phi)
+\]
+给出。结果类型的基础类型擦除与声明支持定义为
+\begin{align*}
+ \lfloor\refine{b}{\phi}\rfloor&=b,&
+ \FV(\refine{b}{\phi})&=\FV(\phi)\setminus\{\nu\},\\
+ \lfloor\dotty{X}{\rho}\rfloor&=\lfloor\rho\rfloor,&
+ \FV(\dotty{X}{\rho})&=X\cup\FV(\rho),\\
+ \lfloor\Box\rho\rfloor&=\lfloor\rho\rfloor,&
+ \FV(\Box\rho)&=\FV(\rho).
+\end{align*}
+良构条件要求 qualifier 的结果为布尔值，$\FV(\rho)\subseteq\dom(\Sigma)$，
+dot 的观察变量已在 $\Sigma$ 中绑定。上下文中的每个类型只引用之前绑定的变量。
+声明支持属于类型信息，必须保留到 persistence 的解释与检查中。
+
+\subsection{派生类型记号}
+
+派生类型定义为
+\[
+ \Low_b:=\Box\refine{b}{\top},\qquad
+ \NI_b(X):=\dotty{X}{\Low_b}.
+\]
+对单个公开变量，沿用 $\NI_b(l):=\NI_b(\{l\})$。
+
+\section{Core Language 的操作语义}\label{sec:operational}
+
+运行时值 $w$ 为整数或布尔值。大步求值判断
+$\mathcal F;\sigma\vdash e\Downarrow w$ 表示程序项在环境 $\sigma$ 中求值得到 $w$。
+令 $\delta_{\mathsf{op}}$ 为原语的数学解释，求值规则为
+\begin{gather*}
+ \frac{}{\mathcal F;\sigma\vdash c\Downarrow c}
+ \qquad
+ \frac{\sigma(x)=w}{\mathcal F;\sigma\vdash x\Downarrow w},\\[1ex]
+ \frac{\mathcal F;\sigma\vdash e_i\Downarrow w_i\ (1\le i\le n)}
+ {\mathcal F;\sigma\vdash\mathsf{op}(\bar e)\Downarrow
+   \delta_{\mathsf{op}}(\bar w)},\\[1ex]
+ \frac{\mathcal F;\sigma\vdash e_1\Downarrow w_1\qquad
+       \mathcal F;\sigma[x\mapsto w_1]\vdash e_2\Downarrow w}
+ {\mathcal F;\sigma\vdash\mathsf{let}\ x=e_1\ \mathsf{in}\ e_2\Downarrow w},\\[1ex]
+ \frac{\mathcal F;\sigma\vdash c\Downarrow\mathsf{true}\qquad
+       \mathcal F;\sigma\vdash e_t\Downarrow w}
+ {\mathcal F;\sigma\vdash\mathsf{if}\ c\ \mathsf{then}\ e_t\ \mathsf{else}\ e_f\Downarrow w},\\[1ex]
+ \frac{\mathcal F;\sigma\vdash c\Downarrow\mathsf{false}\qquad
+       \mathcal F;\sigma\vdash e_f\Downarrow w}
+ {\mathcal F;\sigma\vdash\mathsf{if}\ c\ \mathsf{then}\ e_t\ \mathsf{else}\ e_f\Downarrow w},\\[1ex]
+ \frac{\mathcal F(f)=(\bar x:\bar b,e_f)\quad
+       \mathcal F;\sigma\vdash e_i\Downarrow w_i\quad
+       \mathcal F;[\bar x\mapsto\bar w]\vdash e_f\Downarrow w}
+ {\mathcal F;\sigma\vdash f(\bar e)\Downarrow w}.
+\end{gather*}
+函数体的自由变量限于其形参，命名函数通过 $\mathcal F$ 访问。
+后文在函数环境固定时省略 $\mathcal F$。
+
+\section{Denotational Semantics}\label{sec:semantics}
+
+\subsection{环境与 qualifier 解释}
+
+基础类型上下文 $\Sigma$ 将变量映射到 $\mathsf{int}$ 或 $\mathsf{bool}$。
+环境 $\sigma$ 为这些变量赋予相应类型的值；$\sigma|_X$ 表示环境在 $X$ 上的限制。
+整数、布尔运算和逻辑连接词采用通常的数学解释，记 qualifier 满足关系为
+$\sigma\models\phi$。所有声明支持变量均须已在 $\sigma$ 中绑定。
+qualifier-dot 的解释为
+\[
+ \sigma\models X.\{\phi\}\Longleftrightarrow
+ \sigma|_{\FV(\phi)}\models\phi.
+\]
+该构造扩充声明支持，谓词的真值由内部 $\phi$ 决定。
+类型构造 $\dotty{X}{\rho}$ 的解释在输入 capability 的 fiber 上定义。
+
+\subsection{输入 capability、求值图与 fiber}
+
+capability $r$ 是非空环境集合，所有环境具有相同变量域且满足基础类型上下文 $\Sigma$。
+记 $\sigma\vdash e\Downarrow v$ 为 Core Language 的求值关系。
+\begin{align*}
+ \operatorname{Total}(e,r)&\Longleftrightarrow
+       \forall\sigma\in r.\ \exists v.\ \sigma\vdash e\Downarrow v,\\
+ R_e(r)&:=\{\sigma[\nu\mapsto v]\mid
+                    \sigma\in r,\ \sigma\vdash e\Downarrow v\}.
+\end{align*}
+结果变量 $\nu$ 选择为新鲜名称。输入程序满足确定性，因此每个输入环境具有唯一结果。
+每项类型解释均要求良构、基础类型正确和 $\operatorname{Total}(e,r)$。
+
+对 $X\subseteq\dom(r)$，
+\[
+ \Fib(r,X,a):=\{\sigma\in r\mid\sigma|_X=a\},\qquad
+ a\in r|_X.
+\]
+逻辑层 fiber 操作定义为
+\[
+ r\models X\triangleright P
+ \Longleftrightarrow
+ \forall a\in r|_X.\ \Fib(r,X,a)\models a(P).
+\]
+$a(P)$ 将观察变量代入为固定值；类型与程序项同时执行相应代入。
+在嵌套的观察集合和声明支持中，已代入变量随代入移除。
+仅对实际出现的 fiber 提出要求。
+
+\subsection{结果类型解释}
+
+沿用程序项到逻辑公式的解释接口：
+\[
+ \Den{\rho}_\Sigma:\mathrm{Term}\to\mathrm{Formula}.
+\]
+以下给出其 capability 满足关系，基础类型及全定义 guard 隐含于各项中。
+
+\begin{definition}[Refinement]
+\[
+ r\models\Den{\refine{b}{\phi}}_\Sigma e
+ \Longleftrightarrow
+ \forall\sigma[\nu\mapsto v]\in R_e(r).\quad \phi(\sigma,v).
+\]
+qualifier 中的其他变量取相应环境中的值。
+这里的全称要求给出 refinement 的 Over 解释。
+\end{definition}
+
+\begin{definition}[类型层面的 dot]
+\[
+ \Den{\dotty{X}{\rho}}_\Sigma e
+ :=X\triangleright\bigl(\Den{\rho}_\Sigma e\bigr).
+\]
+该定义在每个输入 fiber 的完整求值结果上检查内部类型。
+\end{definition}
+
+\begin{definition}[Persistence]\label{def:persist}
+令 $D:=\FV(\rho)\cup\{\nu\}$。定义
+\begin{align*}
+ r\models\Den{\Box\rho}_\Sigma e
+ \Longleftrightarrow\quad
+ &\exists\eta.\ \dom(\eta)=D
+       \land R_e(r)|_D=\{\eta\}\\
+ &\hspace{15mm}\land\{\eta\}\models\Den{\rho}_{\Sigma_D}\nu.
+\end{align*}
+其中 $\Sigma_D$ 是 $D$ 上的基础类型环境。persistence 固定返回值以及内部类型声明依赖的变量。
+这一结果优先形式采用 Context Types 的 persistence 设计\cite{context}。
+\footnote{现有逻辑层 singleton 投影刻画位于
+\nolinkurl{/home/sdywolf/Project/UnderLogicAndType/ContextLogic/theories/FormulaConnectives.v}，
+\texttt{res\_models\_persist\_iff}；现有程序项级 persistence 解释位于
+\nolinkurl{/home/sdywolf/Project/UnderLogicAndType/Denotation/theories/TypeDenote.v} 的
+\texttt{CTPersist} 分支。本文的一阶简化系统及其对应关系尚未在 Rocq 中实现。}
+\end{definition}
+
+例如，$\dotty{\{l\}}{\Box\refine{\mathsf{int}}{\top}}$ 允许不同 $l$ 对应不同结果。
+$\Box(\dotty{\{l\}}{\refine{\mathsf{int}}{\top}})$ 则要求结果和 $l$ 都固定，
+因为内部类型的声明支持包含 $l$。即使程序恒定返回 $0$，第二个类型仍然要求输入 capability 中的 $l$ 固定。
+
+\subsection{上下文与函数签名}
+
+对 $\Gamma=x_1:\rho_1,\ldots,x_n:\rho_n$，
+\[
+ r\models\Den{\Gamma}
+ \Longleftrightarrow
+ \bigwedge_i
+ r|_{\{x_1,\ldots,x_i\}}
+ \models\Den{\rho_i}_{\Sigma_i}x_i.
+\]
+函数签名的语义为
+\begin{align*}
+ f\models\Den{(x_1:\rho_1)\to\cdots\to(x_n:\rho_n)\to\rho}
+ \Longleftrightarrow\quad
+ \forall r.\quad
+ r\models\Den{\Gamma}\Longrightarrow
+ r\models\Den{\rho}_{\lfloor\Gamma\rfloor}f(\bar x).
+\end{align*}
+这里量化所有满足参数类型的非空输入 capability，允许参数之间存在相关性。
+函数 $f$ 的含义来自其 Core Language 定义与操作语义。
+
+\subsection{Low 与 NI 的语义}
+
+对于满足基础类型及全定义要求的程序项，派生类型满足
+\begin{align*}
+ r\models\Den{\Low_b}e
+ &\Longleftrightarrow
+ \forall\sigma_1,\sigma_2\in r.\quad
+ \Den{e}(\sigma_1)=\Den{e}(\sigma_2),\\
+ r\models\Den{\NI_b(X)}e
+ &\Longleftrightarrow
+ \forall\sigma_1,\sigma_2\in r.\quad
+ \sigma_1|_X=\sigma_2|_X
+ \Rightarrow\Den{e}(\sigma_1)=\Den{e}(\sigma_2).
+\end{align*}
+这里 $\Den{e}(\sigma)$ 表示确定性求值的结果。
+dot 将输入按 $X$ 划分为 fiber，内部的 persistence 要求每个 fiber 的结果固定。
+全称量化来自类型的语义，qualifier 本身仍采用第~\ref{sec:syntax} 节的无量词语法。
+
+\subsection{单次执行与两次执行刻画}\label{sec:pair}
+
+写 $\Eq{X}(\sigma_1,\sigma_2):=\bigwedge_{x\in X}\sigma_1(x)=\sigma_2(x)$。
+为每个结果类型定义单次执行条件 $U_\rho(\sigma,v)$ 和两次执行条件
+$R_\rho(\sigma_1,v_1,\sigma_2,v_2)$：
+\begin{align}
+ U_{\refine{b}{\phi}}(\sigma,v)&:=\phi(\sigma,v),&
+ R_{\refine{b}{\phi}}&:=\top,\label{eq:translate-base}\\
+ U_{\dotty{X}{\rho}}&:=U_\rho,&
+ R_{\dotty{X}{\rho}}&:=\Eq{X}\Rightarrow R_\rho,\label{eq:translate-dot}\\
+ U_{\Box\rho}&:=U_\rho,&
+ R_{\Box\rho}&:=\Eq{\FV(\rho)}\land(v_1=v_2).\label{eq:translate-persist}
+\end{align}
+第二列省略的参数与第一段约定一致。
+式~\eqref{eq:translate-persist} 中，内部类型的全部相关变量及结果已经相等，
+内部关系条件随之成立；内部 qualifier 的真值由 $U_\rho$ 检查。
+因而无需在该项另外添加 $R_\rho$。
+
+\begin{theorem}[结果类型的两次执行刻画]\label{thm:two}
+对满足 guard 的程序项 $e$，
+\begin{align*}
+ r\models\Den{\rho}e\quad\Longleftrightarrow\quad
+ &\forall(\sigma,v)\in R_e(r).\ U_\rho(\sigma,v)\\
+ &{}\land\forall(\sigma_1,v_1),(\sigma_2,v_2)\in R_e(r).\
+ R_\rho(\sigma_1,v_1,\sigma_2,v_2).
+\end{align*}
+这里 $(\sigma,v)\in R_e(r)$ 表示 $\sigma[\nu\mapsto v]\in R_e(r)$。
+\mathnote
+\end{theorem}
+\begin{proof}
+对 $\rho$ 归纳。refinement 情形直接使用点态定义。
+dot 情形中，两次执行位于同一 fiber 当且仅当 $\Eq{X}$ 成立；
+每个单次执行均属于其实际 fiber，故单次执行条件保持原样。
+对观察变量进行一致代入，与在这两个环境中使用其相同取值等价。
+
+persistence 情形中，所有结果环境在 $D$ 上两两相等，结合 capability 的非空性，
+等价于 $R_e(r)|_D$ 为 singleton。对 singleton 检查内部类型时，
+所有关系等式均成立，剩余条件恰为 $U_\rho$。
+声明支持包含实际依赖变量，保证投影后仍可解释内部类型。
+\end{proof}
+
+\begin{lemma}[限制闭包与关系对称性]\label{lem:closure}
+本系统的结果类型及上下文性质在非空子 capability 上保持成立。
+每个 $R_\rho$ 及其上下文版本具有对称性和自反性。
+\mathnote
+\end{lemma}
+\begin{proof}
+定理~\ref{thm:two} 中的条件均为对一个环境或两个环境的全称要求，限制环境集合后仍成立。
+关系公式由相等关系、合取及 dot 的相等条件蕴涵构成，按类型结构归纳可得对称性和自反性。
+\end{proof}
+
+上下文翻译为
+\begin{align*}
+ U_\Gamma(\sigma)&:=\bigwedge_i U_{\rho_i}(\sigma,\sigma(x_i)),\\
+ R_\Gamma(\sigma_1,\sigma_2)&:=
+ \bigwedge_i R_{\rho_i}(\sigma_1,\sigma_1(x_i),\sigma_2,\sigma_2(x_i)).
+\end{align*}
+因此 $\Gamma$ 的全部假设也可通过单次执行及两次执行的公式保留。
+例如 $x:\Low_b$ 贡献 $x_1=x_2$；$y:\NI_b(\{x\})$ 贡献
+$x_1=x_2\Rightarrow y_1=y_2$。
+
+\section{Declarative Typing Rules}\label{sec:declarative}
+
+\subsection{判断形式与语义子类型}
+
+声明式判断写作 $\mathcal F;\Gamma\dturn e:\rho$，函数环境固定时省略 $\mathcal F$。
+本节的规则定义一个归纳关系；规则中的逻辑表达式和中间类型由推导提供。
+规则适用于基础类型正确、调用图无环、原语全定义的程序。
+类型与上下文须良构，代入须避免捕获。
+逻辑表达式 $E$ 使用 qualifier 中的整数或布尔表达式语法，
+记 $Q_b(E):=\refine{b}{\nu=E}$。
+
+为定义语义子类型，令 $g$ 为从 $\lfloor\Gamma\rfloor$ 的环境到基础值的任意全函数，
+将 $R_e(r)$ 替换为 $\{\sigma[\nu\mapsto g(\sigma)]\mid\sigma\in r\}$，
+得到 $r\models\Den{\rho}g$。相同 erasure 的类型之间定义
+\[
+ \Gamma\models\rho_1\le\rho_2
+ \quad\Longleftrightarrow\quad
+ \forall r,g.\quad
+ r\models\Den{\Gamma}\land r\models\Den{\rho_1}g
+ \Rightarrow r\models\Den{\rho_2}g.
+\]
+该关系保留完整的声明支持和 capability 语义。
+本定义对全部 $r,g$ 量化，规则本身不指定寻找中间类型或判定该关系的过程。
+
+\subsection{变量、常量与程序构造}
+
+基础类型为 $b$ 的变量和常量具有 selfification 类型；变量也可以使用上下文中已有的类型：
+\begin{gather*}
+ \frac{x:b\in\lfloor\Gamma\rfloor}{\Gamma\dturn x:Q_b(x)}
+ \ \textsc{D-VarEq}\qquad
+ \frac{x:\rho\in\Gamma}{\Gamma\dturn x:\rho}
+ \ \textsc{D-Var},\\[1ex]
+ \frac{c:b}{\Gamma\dturn c:Q_b(c)}\ \textsc{D-Const},\\[1ex]
+ \frac{\Gamma\dturn e_i:Q_{b_i}(E_i)\ (1\le i\le n)\quad
+       \mathsf{op}:\bar b\to b}
+      {\Gamma\dturn\mathsf{op}(\bar e):Q_b(\mathsf{op}(\bar E))}
+ \ \textsc{D-Op},\\[1ex]
+ \frac{\Gamma\dturn e_1:Q_{b_1}(E_1)\qquad
+       \Gamma,x:Q_{b_1}(E_1)\dturn e_2:Q_b(E_2)}
+      {\Gamma\dturn\mathsf{let}\ x=e_1\ \mathsf{in}\ e_2:
+       Q_b(E_2[x\mapsto E_1])}
+ \ \textsc{D-LetEq},\\[1ex]
+ \frac{\Gamma\dturn c:Q_{\mathsf{bool}}(C)\quad
+       \Gamma\dturn e_t:Q_b(E_t)\quad
+       \Gamma\dturn e_f:Q_b(E_f)}
+      {\Gamma\dturn\mathsf{if}\ c\ \mathsf{then}\ e_t\ \mathsf{else}\ e_f:
+       Q_b(\ite(C,E_t,E_f))}
+ \ \textsc{D-IfEq}.
+\end{gather*}
+\textsc{D-LetEq} 中 $x$ 对 $\Gamma,E_1$ 新鲜。
+\textsc{D-IfEq} 将条件值和两个分支的结果关系保留在 refinement 中。
+分支结果可以不同；最终目标类型由子类型规则检查。
+这些规则的前提和结论均为类型判断。
+
+一般 let 规则可将中间结果的类型传给函数体：
+\[
+ \frac{\Gamma\dturn e_1:\rho_1\qquad
+       \Gamma,x:\rho_1\dturn e_2:\rho}
+      {\Gamma\dturn\mathsf{let}\ x=e_1\ \mathsf{in}\ e_2:\rho}
+ \quad\textsc{D-Let},
+\]
+其中 $x$ 新鲜且 $x\notin\FV(\rho)$。
+
+\subsection{子类型、dot 与 persistence}
+
+\[
+ \frac{\Gamma\dturn e:\rho_1\qquad\Gamma\models\rho_1\le\rho_2}
+      {\Gamma\dturn e:\rho_2}\quad\textsc{D-Sub}.
+\]
+dot 和 persistence 可以通过以下派生规则引入或消去：
+\begin{gather*}
+ \frac{\Gamma\dturn e:\rho_0\qquad
+       \Gamma\models\rho_0\le\dotty{X}{\rho}}
+      {\Gamma\dturn e:\dotty{X}{\rho}}\quad\textsc{D-DotI},\\[1ex]
+ \frac{\Gamma\dturn e:\rho_0\qquad
+       \Gamma\models\rho_0\le\Box\rho}
+      {\Gamma\dturn e:\Box\rho}\quad\textsc{D-PersistI},\\[1ex]
+ \frac{\Gamma\dturn e:\Box\rho}{\Gamma\dturn e:\rho}
+ \quad\textsc{D-PersistE},\\[1ex]
+ \frac{\Gamma\dturn e:\dotty{X}{\rho}\qquad
+       \forall r\models\Den{\Gamma}.\ \lvert r|_X\rvert=1}
+      {\Gamma\dturn e:\rho}\quad\textsc{D-DotE}.
+\end{gather*}
+最后一条的 $\lvert r|_X\rvert$ 表示投影 $r|_X$ 的基数。
+引入规则的语义前提分别要求每个 fiber 满足内部类型，以及结果和内部声明支持在整个
+capability 上固定。消去规则由相应语义子类型及 \textsc{D-Sub} 导出。
+特别地，证明 $\Gamma\models Q_b(E)\le\NI_b(X)$ 可以直接用于
+\textsc{D-DotI}，保留同一 fiber 中不同分支之间的结果关系。
+
+\subsection{函数声明与透明调用}
+
+令 $\mathcal F(f)=(\bar x:\bar b,e_f)$。透明调用使用保持参数顺序的新鲜 let 绑定：
+\[
+ \frac{\Gamma\dturn
+    \mathsf{let}\ x_1=e_1\ \mathsf{in}\cdots
+    \mathsf{let}\ x_n=e_n\ \mathsf{in}\ e_f:\rho}
+      {\Gamma\dturn f(\bar e):\rho}\quad\textsc{D-Call}.
+\]
+形参先进行一致的重命名，使其对调用者环境及全部实参新鲜。
+无环调用图保证函数体展开具有有限推导。
+函数声明规则为
+\[
+ \frac{x_1:\rho_1,\ldots,x_n:\rho_n\dturn e_f:\rho}
+      {\mathcal F\dturn f:(x_1:\rho_1)\to\cdots\to(x_n:\rho_n)\to\rho}
+ \quad\textsc{D-Fun}.
+\]
+本节的透明调用规则使用已知实现。抽象规格的模块化调用需要额外的实参关系规则，
+不属于本文完整性定理的范围。
+
+\begin{theorem}[Declarative soundness]\label{thm:d-sound}
+若 $\Gamma\dturn e:\rho$，则
+$\forall r.\ r\models\Den{\Gamma}\Rightarrow r\models\Den{\rho}e$。
+\mathnote
+\end{theorem}
+\begin{proof}
+对类型推导归纳。变量的 selfification 和常量类型由求值定义成立；
+\textsc{D-Var} 使用上下文投影及类型对其声明支持之外变量的不依赖性。
+\textsc{D-Op} 将前提提供的结果等式代入原语。
+\textsc{D-LetEq} 将绑定结果代入函数体结果等式；
+\textsc{D-IfEq} 根据条件结果选取对应等式。
+对 \textsc{D-Let}，将每个输入扩展为
+$\sigma[x\mapsto\Den{e_1}(\sigma)]$，得到满足 $\Gamma,x:\rho_1$ 的 capability；
+由第二个前提得到结果性质，再利用 $x\notin\FV(\rho)$ 消去局部变量。
+\textsc{D-Sub} 应用语义子类型定义；模态派生规则使用相应的语义包含关系。
+\textsc{D-Call} 使用按值调用与新鲜 let 展开的求值一致性。
+无环调用和全定义原语保证所有表达式终止。
+\textsc{D-Fun} 随后直接满足函数签名的 denotational semantics。
+\end{proof}
+
+\section{Algorithmic Typing Rules}\label{sec:rules}
+
+\subsection{判断形式与语义要求}
+
+以下判断均以良构的函数环境 $\mathcal F$、输入类型上下文 $\Gamma$ 和目标类型为前提。
+基础类型上下文取 $\Sigma=\lfloor\Gamma\rfloor$。
+\begin{center}
+\begin{tabularx}{\linewidth}{lX}
+\toprule
+判断 & 含义\\
+\midrule
+$\mathcal F;\Gamma\aturn e\Rightarrow\rho$ & 合成表达式的精确 refinement 类型。\\
+$\Gamma;P\aturn e:\rho$ & 在路径条件 $P$ 下检查给定结果类型。\\
+$\Gamma;P\aturn\rho_1<:\rho_2$ & 检查结果子类型的逻辑充分条件。\\
+$\Gamma;P\aturn^X e:\rho$ & 检查观察类型 $\dotty{X}{\rho}$。\\
+\bottomrule
+\end{tabularx}
+\end{center}
+共同的 $\mathcal F$ 在检查判断中省略，缺省路径条件为 $\top$。
+检查判断应满足的语义要求为
+\[
+ \forall r.\quad
+ \bigl(r\models\Den{\Gamma}\land
+       \forall\sigma\in r.\ \sigma\models P\bigr)
+ \Rightarrow r\models\Den{\rho}e.
+\]
+各条规则使用第~\ref{sec:semantics} 节的类型解释及 $U/R$ 刻画。
+完整的检查过程使用 \textsc{A-Exact} 构造摘要，再使用 \textsc{A-Check} 检查目标。
+后续的模态、条件和 let 规则给出该检查的可组合分解。
+实际检查顺序由第~\ref{sec:decidable} 节规定；算法无需搜索任意中间子类型。
+
+\subsection{精确 refinement 类型}
+
+第~\ref{sec:summary} 节定义精确逻辑摘要的构造判断
+$\mathcal F;\Sigma\vdash e\rightsquigarrow E:b$。
+类型规则通过该辅助判断取得 $E$，据此合成结果类型：
+\[
+ \frac{\mathcal F;\lfloor\Gamma\rfloor\vdash e\rightsquigarrow E:b}
+      {\mathcal F;\Gamma\aturn e\Rightarrow\refine{b}{\nu=E}}
+ \quad\textsc{A-Exact}.
+\]
+摘要的正确性保证 $\nu=E$ 对程序的每次执行成立。
+
+\subsection{类型检查与子类型条件}
+
+对于给定路径条件 $P$，令
+\begin{align*}
+ A_1&:=U_\Gamma(\sigma)\land P(\sigma),\\
+ A_2&:=U_\Gamma(\sigma_1)\land U_\Gamma(\sigma_2)
+       \land R_\Gamma(\sigma_1,\sigma_2)
+       \land P(\sigma_1)\land P(\sigma_2).
+\end{align*}
+
+空分支由不可满足的前提处理。
+记 $E_i:=E(\sigma_i)$，给出检查规则
+\begin{equation}\label{eq:tcheck}
+ \frac{
+ \begin{gathered}
+ e\rightsquigarrow E:\lfloor\rho\rfloor\qquad
+ \Valid(A_1\Rightarrow U_\rho(\sigma,E))\\
+ \Valid(A_2\Rightarrow R_\rho(\sigma_1,E_1,\sigma_2,E_2))
+ \end{gathered}
+ }{\Gamma;P\aturn e:\rho}
+ \quad\textsc{A-Check}.
+\end{equation}
+$\Valid$ 隐含对全部自由变量的全称闭包。
+规则对上下文保留两次执行之间的关系，能够使用 persistence 和条件 NI 输入假设。
+
+一般的可检查结果子类型关系采用以下充分条件，两个类型具有相同 erasure：
+\begin{align*}
+ &\Valid(A_1\land U_{\rho_1}(\sigma,\nu)
+                  \Rightarrow U_{\rho_2}(\sigma,\nu)),\\
+ &\Valid\bigl(A_2\land U_{\rho_1}(\sigma_1,\nu_1)
+                       \land U_{\rho_1}(\sigma_2,\nu_2)
+                       \land R_{\rho_1}(\sigma_1,\nu_1,\sigma_2,\nu_2)
+                  \Rightarrow R_{\rho_2}(\sigma_1,\nu_1,\sigma_2,\nu_2)\bigr).
+\end{align*}
+据此定义 $\Gamma;P\aturn\rho_1<:\rho_2$ 并使用
+\[
+ \frac{\Gamma;P\aturn e:\rho_1\qquad\Gamma;P\aturn\rho_1<:\rho_2}
+      {\Gamma;P\aturn e:\rho_2}\quad\textsc{A-Sub}.
+\]
+对 \textsc{A-Exact} 产生的 $\rho_1=\refine{b}{\nu=E}$，该子类型检查恰好化为
+式~\eqref{eq:tcheck}。对任意抽象结果类型，这些条件提供 sound 的子类型判据；
+本文的完整性结论针对精确表达式的类型检查。
+
+\subsection{Dot 与 persistence 的专门规则}
+
+引入观察上下文 $X$，记 $\Gamma;P\aturn^X e:\rho$ 为
+$\Gamma;P\aturn e:\dotty{X}{\rho}$。此时单次执行前提保持 $A_1$，
+两次执行前提增加 $\Eq{X}$。令 $A_2^X:=A_2\land\Eq{X}$，则
+\begin{gather*}
+ \frac{\Gamma;P\aturn^{X\cup Y}e:\rho}
+      {\Gamma;P\aturn^X e:\dotty{Y}{\rho}}
+ \quad\textsc{A-Dot},\\[1ex]
+ \frac{
+   \Gamma;P\aturn^X e:\rho\quad e\rightsquigarrow E\quad
+   \Valid\bigl(A_2^X\Rightarrow
+          (\Eq{\FV(\rho)}\land E_1=E_2)\bigr)
+ }{\Gamma;P\aturn^X e:\Box\rho}
+ \quad\textsc{A-Persist},\\[1ex]
+ \frac{\Gamma;P\aturn^X e:\Box\rho}
+      {\Gamma;P\aturn^X e:\rho}
+ \quad\textsc{A-PersistE}.
+\end{gather*}
+\textsc{A-Persist} 的额外前提检查整个表达式的结果一致性，因此可以用于纯表达式、
+函数调用与条件表达式。该规则可由两次执行刻画及 \textsc{A-Check} 导出。
+对 $\rho=\refine{b}{\top}$，额外前提就是 $A_2^X\Rightarrow E_1=E_2$。
+
+若 $\Valid(A_2\Rightarrow\Eq{X})$，则还可消去观察层：
+\[
+ \frac{\Gamma;P\aturn e:\dotty{X}{\rho}\qquad
+       \Valid(A_2\Rightarrow\Eq{X})}
+      {\Gamma;P\aturn e:\rho}\quad\textsc{A-DotE}.
+\]
+这些规则的使用均要求观察变量已绑定。声明支持对 persistence 有语义作用，
+任意类型等价变换均须保留相应支持信息。
+
+\subsection{条件、let 与函数规则}
+
+设 $c\rightsquigarrow C$，$e_t\rightsquigarrow E_t$，$e_f\rightsquigarrow E_f$。
+条件表达式可以按以下规则检查：
+\[
+\frac{\begin{gathered}
+ \Gamma;P\land C\aturn e_t:\rho,\qquad
+ \Gamma;P\land\neg C\aturn e_f:\rho,\\
+ \Valid\bigl(A_2\land C_1\land\neg C_2
+       \Rightarrow R_\rho(\sigma_1,E_{t,1},\sigma_2,E_{f,2})\bigr),\\
+ \Valid\bigl(A_2\land\neg C_1\land C_2
+       \Rightarrow R_\rho(\sigma_1,E_{f,1},\sigma_2,E_{t,2})\bigr)
+\end{gathered}}{
+ \Gamma;P\aturn\mathsf{if}\ c\ \mathsf{then}\ e_t\ \mathsf{else}\ e_f:\rho}
+ \quad\textsc{A-If}.
+\]
+横线上方列出全部前提。两个分支推导包含各自的同分支关系义务，另外两个前提检查交叉执行。
+该规则展开式~\eqref{eq:tcheck} 中 $\ite$ 的四种布尔组合即可得到。
+对于 NI，$R_\rho$ 内部还包含公开输入相等的条件。
+
+let 绑定可保留精确 refinement：
+\[
+ \frac{e_1\rightsquigarrow E_1:b_1\qquad
+       \Gamma,x:\refine{b_1}{\nu=E_1};P\aturn e_2:\rho}
+      {\Gamma;P\aturn\mathsf{let}\ x=e_1\ \mathsf{in}\ e_2:\rho}
+ \quad\textsc{A-Let}.
+\]
+这里 $x$ 新鲜且 $x\notin\FV(P)\cup\FV(\rho)$。
+绑定等式分别进入两次执行的上下文，保留中间结果与输入的关系。
+
+函数声明使用规则
+\[
+ \frac{x_1:\rho_1,\ldots,x_n:\rho_n;\top\aturn e:\rho}
+      {\mathcal F\aturn f:(x_1:\rho_1)\to\cdots\to(x_n:\rho_n)\to\rho}
+ \quad\textsc{A-Fun}.
+\]
+该规则直接对应函数签名语义。透明函数调用使用精确摘要规则。
+使用抽象函数规格进行模块化检查时，需要先检查实参同时满足输入类型的单次与两次执行条件，
+再用返回类型的 $U_\rho$、$R_\rho$ 约束调用结果。
+对于纯确定性函数，还可以使用相同实参对应相同结果的合同性条件。
+仅使用抽象规格时，检查精度受该规格提供的信息限制。
+
+\section{程序实例}
+
+以下整数参数缺省具有 $O:=\refine{\mathsf{int}}{\top}$ 类型。
+公开变量为 $l$，秘密变量为 $h$。
+
+\subsection{普通 refinement：正数返回值}
+\[
+ \mathsf{inc}(x)=x+1,\qquad
+ x:\refine{\mathsf{int}}{\nu\ge0}\to\refine{\mathsf{int}}{\nu>0}.
+\]
+精确摘要为 $E=x+1$，单次执行义务为 $x\ge0\Rightarrow x+1>0$。
+目标类型的关系条件为 $\top$。
+
+\subsection{恒等函数与秘密条件}
+\[
+ \mathsf{id}(x)=x,\qquad
+ f(h,l)=\mathsf{if}\ h>0\ \mathsf{then}\ l\ \mathsf{else}\ \mathsf{id}(l).
+\]
+精确摘要组合为 $E=\ite(h>0,l,l)$。目标函数类型为
+\[
+ h:O\to l:O\to\NI_{\mathsf{int}}(l).
+\]
+生成的关系义务为
+\[
+ l_1=l_2\Rightarrow
+ \ite(h_1>0,l_1,l_1)=\ite(h_2>0,l_2,l_2).
+\]
+秘密条件的两个真值自由变化，交叉分支义务均由 $l_1=l_2$ 成立。
+算法推导使用 \textsc{A-Exact}、\textsc{A-Dot}、\textsc{A-Persist} 和 \textsc{A-Fun}。
+声明式推导首先由 \textsc{D-Call} 得到 $\mathsf{id}(l):Q_{\mathsf{int}}(l)$，
+再由 \textsc{D-IfEq} 得到 $Q_{\mathsf{int}}(\ite(h>0,l,l))$。
+对任意固定 $l$ 的 fiber，该 refinement 限定全部结果等于相应的 $l$，
+因此满足到 $\NI_{\mathsf{int}}(l)$ 的语义子类型前提，应用 \textsc{D-Sub} 即得目标类型。
+
+\subsection{两个条件之间的关系}
+\begin{align*}
+ \mathsf{first\_if}(h,l)&:=\mathsf{if}\ h>0\ \mathsf{then}\ 2l\ \mathsf{else}\ l,\\
+ \mathsf{secure}(h,l)&:=\mathsf{let}\ o=\mathsf{first\_if}(h,l)\ \mathsf{in}\\
+ &\hspace{12mm}\mathsf{if}\ h\le0\ \mathsf{then}\ o+l\ \mathsf{else}\ o.
+\end{align*}
+let 规则保留 $o=\ite(h>0,2l,l)$。
+最后的精确摘要为
+\[
+ E=\ite\bigl(h\le0,\ite(h>0,2l,l)+l,\ite(h>0,2l,l)\bigr).
+\]
+$l_1=l_2\Rightarrow E_1=E_2$ 在线性整数算术中成立。
+该 VC 同时使用两次执行中各自的两个条件之间的关系。
+
+$\mathsf{first\_if}$ 的 NI 检查产生
+\[
+ l_1=l_2\Rightarrow
+ \ite(h_1>0,2l_1,l_1)=\ite(h_2>0,2l_2,l_2).
+\]
+例如 $(h_1,h_2,l_1,l_2)=(1,0,1,1)$ 给出不同结果 $2,1$。
+若输入类型增加 $h\le0$，仅剩返回 $l$ 的执行，NI 检查通过。
+
+\subsection{代数消去与 persistence 输入}
+表达式 $h-h$ 的精确摘要为 $h-h$，因此目标 $\Low_{\mathsf{int}}$ 产生
+\[
+ h_1-h_1=h_2-h_2.
+\]
+该义务成立，即使程序语法中包含秘密变量。
+
+在上下文 $x:\Low_{\mathsf{int}},y:\Low_{\mathsf{int}}$ 下，$x+y$ 的 persistence 义务为
+\[
+ x_1=x_2\land y_1=y_2\Rightarrow x_1+y_1=x_2+y_2.
+\]
+在 $l:O,x:\NI_{\mathsf{int}}(l)$ 下，返回 $x$ 可以保持 $\NI_{\mathsf{int}}(l)$。
+上下文提供的关系正是 $l_1=l_2\Rightarrow x_1=x_2$。
+
+\subsection{观察位置与声明支持}
+对于返回 $2l$ 的程序，$\NI_{\mathsf{int}}(l)$ 检查通过；
+在允许 $l$ 变化的输入 capability 上，$\Low_{\mathsf{int}}$ 检查失败。
+
+对于恒定返回 $0$ 的程序，目标
+$\dotty{\{l\}}{\Box O}$ 检查通过，
+而 $\Box(\dotty{\{l\}}{O})$ 额外要求 $l_1=l_2$。
+qualifier 的支持扩充也会产生这个效果：
+$\Box\refine{\mathsf{int}}{\{l\}.\{\top\}}$ 要求公开变量固定。
+
+\section{Typing Algorithm 与可判定性}\label{sec:decidable}
+
+\subsection{精确逻辑摘要的构造}\label{sec:summary}
+
+辅助判断 $\mathcal F;\Sigma\vdash e\rightsquigarrow E:b$ 将程序语法转换为逻辑表达式，
+供类型检查生成 VC 使用。$E$ 可以包含 $\ite$；代入避免变量捕获。
+构造过程同时检查基础类型。
+\begin{gather*}
+ \frac{x:b\in\Sigma}{\mathcal F;\Sigma\vdash x\rightsquigarrow x:b}
+ \qquad
+ \frac{c:b}{\mathcal F;\Sigma\vdash c\rightsquigarrow c:b},\\[1ex]
+ \frac{\mathcal F;\Sigma\vdash e_i\rightsquigarrow E_i:b_i\quad
+       \mathsf{op}:\bar b\to b}
+      {\mathcal F;\Sigma\vdash\mathsf{op}(\bar e)
+       \rightsquigarrow\mathsf{op}(\bar E):b},\\[1ex]
+ \frac{\mathcal F;\Sigma\vdash e_1\rightsquigarrow E_1:b_1\quad
+       \mathcal F;\Sigma,x:b_1\vdash e_2\rightsquigarrow E_2:b}
+      {\mathcal F;\Sigma\vdash\mathsf{let}\ x=e_1\ \mathsf{in}\ e_2
+       \rightsquigarrow E_2[x\mapsto E_1]:b},\\[1ex]
+ \frac{c\rightsquigarrow C:\mathsf{bool}\quad
+       e_t\rightsquigarrow E_t:b\quad e_f\rightsquigarrow E_f:b}
+      {\mathsf{if}\ c\ \mathsf{then}\ e_t\ \mathsf{else}\ e_f
+       \rightsquigarrow\ite(C,E_t,E_f):b},\\[1ex]
+ \frac{\mathcal F(f)=(\bar x:\bar b,e_f)\quad
+       e_f\rightsquigarrow E_f:b\quad e_i\rightsquigarrow E_i:b_i}
+      {f(\bar e)\rightsquigarrow E_f[\bar x\mapsto\bar E]:b}.
+\end{gather*}
+后两条省略共同的函数环境及相应基础类型上下文。
+无环调用图保证函数体摘要可以按拓扑顺序构造；逻辑表达式允许共享子表达式。
+第~\ref{sec:operational} 节的 $\Downarrow$ 定义给定输入的求值结果；
+本节的 $\rightsquigarrow$ 构造保留自由输入变量的逻辑表达式；
+第~\ref{sec:rules} 节的类型判断使用摘要检查结果性质。
+
+\subsection{检查输入与步骤}
+
+算法输入为有限函数定义集合 $\mathcal F$、输入类型上下文 $\Gamma$、程序项 $e$ 和目标类型 $\rho$。
+函数参数及返回值的基础类型均已给出。检查步骤如下：
+\begin{enumerate}
+ \item 检查程序基础类型、类型良构、声明支持与变量作用域；检查函数调用图无环。
+ \item 对函数定义按依赖顺序构造精确摘要，对程序项递归应用第~\ref{sec:summary} 节的构造规则，得到 $E$。
+ \item 按式~\eqref{eq:translate-base}--\eqref{eq:translate-persist} 翻译输入类型和目标类型。
+ \item 分别构造两个反例公式：
+ \begin{align*}
+  B_1&:=U_\Gamma(\sigma)\land\neg U_\rho(\sigma,E),\\
+  B_2&:=U_\Gamma(\sigma_1)\land U_\Gamma(\sigma_2)
+        \land R_\Gamma(\sigma_1,\sigma_2)\\
+     &\hspace{8mm}\land\neg R_\rho(\sigma_1,E_1,\sigma_2,E_2).
+ \end{align*}
+ \item 检查 $B_1,B_2$ 的可满足性。两者均不可满足时接受；可满足时返回相应输入及求值结果。
+\end{enumerate}
+路径条件 $P$ 可以加入各个输入环境的前提。
+这些公式的自由变量在可满足性检查中寻找反例；相应 VC 为其否定的全称闭包。
+表达式中的 $\ite$ 交给求解器处理，算法无需显式枚举全部路径组合。
+
+\begin{lemma}[精确摘要正确性]\label{lem:exact}
+在无环调用图、纯确定性且全定义的原语条件下，若 $e\rightsquigarrow E:b$，则
+对每个良构输入环境 $\sigma$，$\sigma\vdash e\Downarrow\Den{E}(\sigma)$。
+\mathnote
+\end{lemma}
+\begin{proof}
+按照函数调用图的拓扑顺序及表达式结构归纳。
+变量、常量和原语使用对应解释；let 使用代入引理；条件使用布尔值对应的分支；
+函数调用使用已建立的函数体摘要并代入实参摘要。调用图无环确保归纳终止。
+\end{proof}
+
+\begin{theorem}[Algorithmic 检查与 denotational semantics 的对应]\label{thm:check}
+在引理~\ref{lem:exact} 的程序范围内，$B_1,B_2$ 均不可满足，当且仅当
+\[
+ \forall r.\quad r\models\Den{\Gamma}
+ \Longrightarrow r\models\Den{\rho}e.
+\]
+\mathnote
+\end{theorem}
+\begin{proof}
+若两个反例公式均不可满足，对任意满足 $\Gamma$ 的 capability，
+所有输入环境满足 $U_\Gamma$，所有环境对满足 $R_\Gamma$。
+由两个 VC 和引理~\ref{lem:exact}，输出满足定理~\ref{thm:two} 的单次与两次执行条件。
+
+反之，$B_1$ 的满足模型给出一个输入环境 $\sigma$。由关系自反性，
+singleton capability $\{\sigma\}$ 满足 $\Gamma$，而其结果违反目标的单次执行条件。
+$B_2$ 的满足模型给出 $\sigma_1,\sigma_2$。由上下文关系的自反性和对称性，
+capability $\{\sigma_1,\sigma_2\}$ 满足 $\Gamma$，其结果违反目标关系条件。
+因此两种反例都对应真实的输入 capability。
+\end{proof}
+
+\subsection{Declarative 与 algorithmic 的 soundness 和 completeness}
+
+以下结论比较相同 $\mathcal F,\Gamma,e,\rho$，并使用顶层路径条件 $\top$。
+程序范围为纯、确定性、基础类型正确、原语全定义、可见函数定义且调用图无环的程序；
+逻辑摘要须可在 qualifier 表达式语言中表示。
+
+\begin{lemma}[精确 refinement 的 declarative 可推导性]\label{lem:d-exact}
+若 $\mathcal F;\lfloor\Gamma\rfloor\vdash e\rightsquigarrow E:b$，则
+$\mathcal F;\Gamma\dturn e:Q_b(E)$。
+上述程序范围内的每个程序项均存在这样的 $E$。
+\mathnote
+\end{lemma}
+\begin{proof}
+按无环调用图的拓扑顺序及程序结构归纳。
+变量和常量分别应用 \textsc{D-VarEq}、\textsc{D-Const}；
+原语应用 \textsc{D-Op}；条件应用 \textsc{D-IfEq}。
+let 情形在扩展上下文中对函数体使用归纳假设，再应用 \textsc{D-LetEq}。
+函数调用中，先对新鲜形参环境下的函数体应用归纳假设，
+再依次应用 \textsc{D-LetEq} 代入实参的精确表达式，最后应用 \textsc{D-Call}。
+所得 refinement 与摘要构造中的同时代入一致；必要的逻辑等价通过 \textsc{D-Sub} 使用。
+各步产生的表达式仍属于规定的逻辑语言，有限语法和无环调用保证构造存在。
+\end{proof}
+
+\begin{theorem}[Algorithmic soundness，相对于 declarative]\label{thm:a-d}
+在上述范围内，若 $\Gamma;\top\aturn e:\rho$，则 $\Gamma\dturn e:\rho$。
+\mathnote
+\end{theorem}
+\begin{proof}
+\textsc{A-Check} 由定理~\ref{thm:check} 保证语义成立。
+算法派生规则同样保持该语义：子类型使用其逻辑充分条件，模态使用两次执行刻画，
+条件规则覆盖同分支与交叉分支的全部组合，let 使用输入 capability 的确定性扩展。
+因此任意算法推导都得到
+$\forall r\models\Den{\Gamma}.\ r\models\Den{\rho}e$。
+
+取精确摘要 $E$。引理~\ref{lem:d-exact} 给出 $\Gamma\dturn e:Q_b(E)$。
+对任意 $r\models\Den{\Gamma}$ 及 $r\models\Den{Q_b(E)}g$，
+每个 $\sigma\in r$ 均满足 $g(\sigma)=\Den{E}(\sigma)=\Den{e}(\sigma)$。
+因此 $g$ 与 $e$ 在 $r$ 上产生相同求值图，故 $r\models\Den{\rho}g$。
+由语义子类型定义得到 $\Gamma\models Q_b(E)\le\rho$，应用 \textsc{D-Sub} 即得结论。
+\end{proof}
+
+\begin{theorem}[Algorithmic completeness，相对于 declarative]\label{thm:d-a}
+在上述范围内，若 $\Gamma\dturn e:\rho$，则 $\Gamma;\top\aturn e:\rho$。
+这里算法规则中的逻辑有效性按数学意义解释；可执行判定另要求这些 VC 属于可判定理论。
+\mathnote
+\end{theorem}
+\begin{proof}
+由定理~\ref{thm:d-sound}，$e$ 对每个满足 $\Gamma$ 的 capability 都满足 $\rho$。
+精确摘要存在，由定理~\ref{thm:check}，该摘要生成的两个反例公式均不可满足。
+所以 \textsc{A-Check} 的两个有效性前提成立，可以推导算法判断。
+此证明允许 declarative 推导任意选择中间类型；算法通过精确摘要直接检查最终目标。
+\end{proof}
+
+因此，在该范围内有
+\[
+ \Gamma\dturn e:\rho
+ \quad\Longleftrightarrow\quad
+ \Gamma;\top\aturn e:\rho
+ \quad\Longleftrightarrow\quad
+ \forall r\models\Den{\Gamma}.\ r\models\Den{\rho}e.
+\]
+右侧到左侧也可直接通过引理~\ref{lem:d-exact} 及 \textsc{D-Sub} 证明。
+路径条件非平凡的算法分支判断具有前文给出的受限 capability 语义；
+这里的系统间对应定理针对完整程序的顶层判断。
+这些 completeness 结论涉及给定类型的检查。
+任意抽象类型之间的算法子类型判据、不可见函数体的模块化检查以及有限候选类型推断，
+分别具有前文或后文明确限定的保证。
+
+\subsection{可执行判定的程序范围}
+
+\begin{theorem}[可判定程序片段]\label{thm:decidable}
+以下条件下，给定目标类型的检查可判定：
+\begin{enumerate}
+ \item 程序纯、一阶、确定性，函数定义有限且调用图无环；
+ \item 基础类型为数学整数与布尔值；程序原语为全定义的线性整数及布尔运算；
+ \item qualifier 为有限的无量词线性整数及布尔公式，允许 $\ite$ 与有限声明支持；
+ \item dot 与 persistence 有限嵌套，观察变量和类型依赖均已绑定；
+ \item 所有被调用函数的定义可见，使用精确函数体摘要。
+\end{enumerate}
+该判定相对于 declarative typing 具有定理~\ref{thm:a-d} 和
+定理~\ref{thm:d-a} 的 soundness 与 completeness，
+相对于给定操作语义具有定理~\ref{thm:check} 的精确性。
+\mathnote
+\end{theorem}
+\begin{proof}
+语法与调用图检查终止，摘要构造按有限语法及无环依赖终止。
+$U_\rho,R_\rho$ 的结构翻译终止，其结果仅添加布尔连接词及变量、结果的相等条件。
+$B_1,B_2$ 因而属于带布尔变量及 $\ite$ 的无量词线性整数算术；
+$\ite$ 可以用有限布尔分解或辅助变量消去。
+该理论具有判定过程，故两个可满足性问题均可判定。
+结合定理~\ref{thm:check} 得到结论。
+\end{proof}
+
+可判定性不要求输入整数范围有限。摘要展开可能增大公式规模；共享子表达式和缓存函数摘要
+可以减少重复表示。这里的结论保证算法终止与判定正确，不主张多项式时间复杂度。
+
+\subsection{给定类型的检查与类型推断}
+
+上述定理针对给定 $\Gamma,\rho$ 的检查。
+若只推断观察集合，可以固定目标形状 $X.\{\Low_b\}$ 和有限候选变量集合 $L$，
+枚举 $X\subseteq L$ 并执行检查，从而判定哪些观察集合有效。
+存在多个包含意义下最小的集合时，应保留这些集合；安全策略指定的公开集合不能被自动扩大。
+
+若还需推断 refinement，可给定有限 qualifier 候选集、有限类型构造形状及嵌套深度，
+穷举有限候选并检查。该过程对候选空间完备。
+任意谓词和任意函数不变量的自动发现不由定理~\ref{thm:decidable} 保证。
+有限 qualifier 集的约束推断思路可参考 Liquid Types\cite{liquid}。
+
+\section{判定边界}\label{sec:boundary}
+
+\paragraph{变量之间的整数乘法。}
+允许任意变量乘法后，精确摘要可以包含整数多项式。
+对任意整数多项式 $p(\bar h)$，构造全定义、无循环程序
+\[
+ e_p(z,\bar h)=
+ \mathsf{if}\ z=0\land p(\bar h)=0\ \mathsf{then}\ 1\ \mathsf{else}\ 0.
+\]
+把 $z,\bar h$ 全部视为秘密输入，目标为 $\Low_{\mathsf{int}}$。
+若 $p$ 存在整数零点，某次执行返回 $1$，而取 $z=1$ 可以返回 $0$；
+若 $p$ 没有整数零点，全部执行返回 $0$。
+因此精确判定此类 NI 可以判定整数多项式零点问题。
+该问题的不可判定性表明，仅限制程序无循环仍不足以保证一般整数运算下的可判定性。
+Z3 的官方算术文档也明确说明一般非线性整数算术不可判定\cite{z3}。
+
+\paragraph{无界递归与循环。}
+一般递归首先带来全定义性问题。
+即使仅考虑全定义程序，若语言能够表达对任意机器的有限步模拟，仍可令程序接受秘密步数 $n$，
+在 $n>0$ 且机器于前 $n$ 步终止时返回 $1$，其他情况返回 $0$。
+每个输入上的模拟均终止，但结果是否恒定决定原机器是否终止。
+因此，全定义性本身不足以保证这类程序的精确 NI 检查可判定。
+提供不变量和终止度量可以支持 sound 的检查；它们的存在性与自动发现需要另外研究。
+
+\paragraph{高阶函数与函数值 persistence。}
+高阶程序需要明确函数值的相等关系，以及函数能力在两次执行之间的关系。
+当前 $U/R$ 翻译仅处理基础结果值。将函数值的外延相等交给一般逻辑求解器，
+无法直接使用本稿的线性整数判定结论。
+
+\paragraph{不可见函数体与抽象规格。}
+通过函数规格生成的有限逻辑义务可以保持可判定，但不完整的规格会丢失具体实现的关系。
+因此模块化检查可保证相对于规格的 soundness，完整性需要精确规格或可见函数体。
+例如仅有 $\mathsf{id}:O\to O$ 的抽象规格无法表达返回值与实参的等式；
+$x:O\to\refine{\mathsf{int}}{\nu=x}$ 则提供所需关系。
+
+\paragraph{有界展开与有限基础域。}
+静态常数界限的循环可以有限展开到本稿的程序片段。
+固定宽度位向量与有界执行也可以通过有限域方法判定；其算术语义需要明确为相应的位向量运算。
+
+\section{可执行检查器与验证范围}
+
+检查器使用显式 Core Language 抽象语法节点，递归构造精确摘要，
+按式~\eqref{eq:translate-base}--\eqref{eq:translate-persist} 翻译类型，
+并将两个反例公式交给 Z3 的 \texttt{QF\_LIA} 求解器。
+未知结果触发错误，超出片段的递归、变量乘法、未绑定观察变量与基本类型错误均被拒绝。
+本稿的函数调用采用可见函数体的精确摘要。
+
+实现文件：
+\begin{itemize}
+ \item \nolinkurl{notes/fiber_refinement/checker.py}：语法、作用域与基础类型检查、摘要构造、类型翻译及 VC 判定。
+ \item \nolinkurl{notes/fiber_refinement/examples.py}：17 个接受或拒绝实例及可满足反例。
+ \item \nolinkurl{notes/fiber_refinement/test_checker.py}：实例、反例求值及片段边界的验证。
+\end{itemize}
+这些文件构成独立的研究检查器。本稿的定理具有数学证明；现有仓库的原生
+\texttt{context\_ty} 与 \texttt{has\_context\_type} 尚未改写为本系统，
+检查器和两次执行翻译的 Rocq soundness 证明尚未实现。
+
+\begin{thebibliography}{9}
+\bibitem{context}
+\emph{Context Types: Bunched Modalities for Unifying Safety and Reachability}.
+Section 4：capability、fiber 与类型解释；Section 5：结果优先 persistence。
+\bibitem{liquid}
+Patrick Rondon, Ming Kawaguchi, Ranjit Jhala.
+\emph{Liquid Types}. PLDI 2008.
+\url{https://goto.ucsd.edu/~rjhala/papers/liquid_types.html}。
+\bibitem{z3}
+Microsoft Z3 Guide. \emph{Arithmetic}，Non-linear arithmetic 与 Algorithmic Fragments of Arithmetic.
+\url{https://microsoft.github.io/z3guide/docs/theories/Arithmetic/}。
+\end{thebibliography}
+\end{document}
