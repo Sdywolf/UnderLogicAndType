@@ -11,6 +11,8 @@ From ContextTypeLanguage Require Import WF.
 From ContextBasicDenotation Require Import BasicTypingFormula.
 From Denotation Require Import Context TypeDenote.
 From ContextTyping Require Import PrimOpContext.
+From ContextTyping Require Import ClosedBaseTyping.
+From CoreLang Require Import StrongNormalization.
 
 Local Notation WorldT := (World (V := value)) (only parsing).
 Local Notation WfWorldT := (WfWorld (V := value)) (only parsing).
@@ -232,6 +234,12 @@ Inductive has_context_type (Φ : primop_ctx) (Σ : gmap atom ty) : ctx -> tm -> 
       (Γ ⊢ᶜ [Φ; Σ] (ret (vfvar x))%core ⋮ bool_precise_ty false) ->
       (Γ ⊢ᶜ [Φ; Σ] ef ⋮ τ) ->
       Γ ⊢ᶜ [Φ; Σ] (if vfvar x then et else ef)%core ⋮ τ
+
+  | CT_ClosedBase Γ e b P :
+      context_typing_wf Σ Γ e (closed_base_type b P) ->
+      tm_lvars e = ∅ -> tm_has_type ∅ e (TBase b) -> must_terminating e ->
+      (forall v, steps e (tret v) <-> exists c, P c /\ v = vconst c) ->
+      has_context_type Φ Σ Γ e (closed_base_type b P)
 
 where "Γ ⊢ᶜ [ Φ ; Σ ] e ⋮ τ" := (has_context_type Φ Σ Γ e τ).
 

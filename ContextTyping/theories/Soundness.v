@@ -25,6 +25,7 @@ From Denotation Require Import Context
   TypeEquiv
   ConstDenote.
 From ContextTyping Require Import PrimOpContext PrimOpConcreteContext Typing TypingRegular
+  ClosedBaseTyping
   SoundnessCaseTactics
   SoundnessLam
   SoundnessApp SoundnessMatch SoundnessFix SoundnessPersist.
@@ -996,6 +997,7 @@ Proof.
   - eapply fundamental_match_both_case; eauto.
   - eapply fundamental_match_true_case; eauto.
   - eapply fundamental_match_false_case; eauto.
+  - intros m _. apply closed_base_denote; assumption.
 Qed.
 
 (** ** Denotational soundness *)
