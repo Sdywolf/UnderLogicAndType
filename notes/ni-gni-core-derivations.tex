@@ -1,0 +1,679 @@
+\documentclass[UTF8,a4paper,11pt,fontset=none]{ctexart}
+\usepackage[margin=23mm]{geometry}
+\usepackage{amsmath,amssymb,stmaryrd,booktabs,tabularx,array,listings,xurl}
+\usepackage[unicode,hidelinks]{hyperref}
+\setCJKmainfont{Noto Serif CJK SC}
+\setCJKsansfont{Noto Sans CJK SC}
+\setCJKmonofont{Noto Sans Mono CJK SC}
+\hypersetup{pdftitle={CoreLang 高阶程序的 NI 与 GNI 类型推导}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\Out}{\mathop{\mathrm{Out}}}
+\newcommand{\ret}{\mathsf{ret}}
+\newcommand{\Low}{\mathsf{Low}}
+\newcommand{\NI}{\mathsf{NI}}
+\newcommand{\GNI}{\mathsf{GNI}}
+\newcommand{\Gen}{\mathsf{VC}}
+\newcommand{\bind}{\mathsf{bind}}
+\newcommand{\ct}{\vdash_{\mathrm{CT}}}
+\newcommand{\sem}[1]{\llbracket #1\rrbracket}
+\newcommand{\obs}[1]{\ulcorner #1\urcorner}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\lstset{basicstyle=\small\ttfamily,columns=fullflexible,keepspaces=true,
+  xleftmargin=1em,aboveskip=.45em,belowskip=.45em}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.20}
+\raggedbottom
+\pagestyle{plain}
+\begin{document}
+\begin{center}
+{\LARGE\bfseries CoreLang 高阶程序的 NI 与 GNI 类型推导}\\[.5em]
+{\small 对应 \code{notes/ni-gni-hhl-benchmarks.typ} 中 H1--H9、G1--G7、N1--N6}
+\end{center}
+
+\section{CoreLang 的双向类型推导}
+$\Gamma\vdash e\Rightarrow A$ 表示输入 $\Gamma,e$，合成 $A$。
+$\Gamma\vdash e\Leftarrow A$ 表示输入 $\Gamma,e,A$，检查 $e$ 是否具有 $A$。
+两个判断使用相同的 CoreLang 语法和原生 context type。取
+$\Phi=\mathsf{concrete\_}\Phi$ 和 $\Sigma=\varnothing$。两个入口的可靠性定理为
+\begin{align*}
+ \mathsf{infer\_context\_type}\ \Gamma\ e=\mathsf{Some}\ A
+    &\implies \Gamma\ct e:A,\\
+ \mathsf{check\_context\_type}\ \Gamma\ e\ A=\mathsf{true}
+    &\implies \Gamma\ct e:A.
+\end{align*}
+下例从显式传递状态的开放服务程序计算类型，并用 Rocq 的可转换性检查结果。
+\begin{lstlisting}
+From ContextTyping Require Import ProgramInference.
+From ContextTypingExamples Require Import H8StatePassing.
+Import H8StatePassing.H8StatePassing.
+Definition service_type :=
+  infer_context_type (environment data) body.
+Example service_type_computed :
+  service_type = Some data := eq_refl.
+\end{lstlisting}
+\code{data} 是顶限定词的自然数 over 类型，用于承载结果编码。
+第~\ref{sec:open-service}~节从两个回调的契约证明，这个数值编码的返回位和终态公开投影满足 NI。
+
+\paragraph{合成与检查的伪代码}\label{alg:infer-context}
+记 $G=\Gamma$，$b[x]$ 表示用新鲜自由变量 $x$ 打开程序体。
+以下伪代码省略返回给内核的声明式推导。每条规则均要求上下文良构。
+普通箭头分支要求定义域和余域在空变量环境中良构。$\equiv$ 表示 Rocq 可转换性。
+\begin{lstlisting}
+Synth(G, e):
+    if e is a recognized numeric computation u:
+        R := Outputs(u)
+        if Upper(u, R): return Exact(R)
+    match e:
+        ret x          => return lookup(G, x)
+        ret c          => return const_precise_ty(c)
+        ret (lambda T. b) =>
+            A := lift_ty(T)
+            return A -> Synth((G, x:A), b[x])
+        app f x        =>
+            A -> B := Synth(G, ret f)
+            require x is fresh for f
+            require Check(G, ret x, A)
+            return B
+        let a in b     =>
+            A := Synth(G, a)
+            return Synth((G, x:A), b[x])
+        otherwise      => fail
+
+Check(G, e, expected):
+    if expected is Exact(R) and e is numeric u:
+        if Upper(u, R) and included(R, Outputs(u)): succeed
+    match e:
+        ret (lambda T. b) =>
+            require expected has form A -> B
+            require erase_ty(A) is convertible to T
+            return Check((G, x:A), b[x], B)
+        let a in b =>
+            A := Synth(G, a)
+            return Check((G, x:A), b[x], expected)
+        otherwise =>
+            return Synth(G, e) is convertible to expected
+\end{lstlisting}
+\code{bidirectional} 根据调用方向递归构造证明。\code{infer_application}
+接收函数的合成证明和实参的检查证明。\code{infer_let} 和 \code{infer_lambda}
+在任意满足 $x\notin\mathrm{dom}(\Gamma)$ 的名字下打开绑定体，结论中的类型不能捕获这个名字。
+变量查询沿逗号上下文查找绑定。应用的实参为变量，与声明式规则 \code{CT_AppFun} 一致。
+数值计算和变量查询有 Gallina 计算入口。开放高阶项的推导在 Rocq 实例解析期间执行，
+需要当时能够展开项的语法。预期类型含任意 Rocq 谓词时，转换规则使用内核的可转换性。
+一般程序返回 \code{None} 或 \code{false} 表示当前规则未得到推导。
+
+\paragraph{闭合计算的合成}
+记 $R(e)$ 为结果的自然数集合，$T(e)$ 表示每条路径都终止。
+从 CoreLang 项 $e$ 读出 $u$ 时，\code{checked_numeric} 检查 $\mathsf{term}(u)=e$。
+以下两个过程分别计算结果集合和检查给定上界。
+\begin{lstlisting}
+Outputs(u):
+    match u:
+        number(n) => {n}           no_return => empty_set
+        arbitrary => all_naturals
+        test(b,p,q) => Outputs(if b then p else q)
+        force(p) => Outputs(p)
+        alternatives(p,q) => union(Outputs(p), Outputs(q))
+
+Upper(u, R):
+    match u:
+        number(n) => included({n}, R)     no_return => false
+        arbitrary => included(all_naturals, R)
+        test(b,p,q) => Upper(if b then p else q, R)
+        force(p) => Upper(p, R)
+        alternatives(p,q) => Upper(p,R) and Upper(q,R)
+\end{lstlisting}
+对于非确定选择，两个分支各自检查同一个上界 $R$。精确类型的 under 部分要求
+$R\subseteq R(p)\cup R(q)$，一个结果由任一分支产生即可。\code{check_upper_spec}
+证明 $\mathsf{Upper}(u,R)=T(u)\land\mathsf{included}(R(u),R)$。
+\code{no_return} 对应编码中的自递归项 \code{bottom}，\code{arbitrary} 对应
+\code{op_natGen}，\code{alternatives} 对应以 \code{op_boolGen} 选择分支，
+\code{force} 对应传入并调用 thunk 的 \code{invoke}。
+有限集合用列表表示，成员关系忽略重复值。$\mathbb N$ 有独立的表示。
+对这个片段，\code{outputs_exact} 和 \code{total_exact} 分别证明
+\[
+ e\longrightarrow^*\ret v
+   \iff \exists n\in R(e).\ v=\mathsf{cnat}(n),
+ \qquad T(e)=\mathsf{true}\iff\mathsf{must\_terminating}(e).
+\]
+伪代码中的 $\mathsf{Exact}(R)$ 展开为下列原生类型，其中
+$Q_R(\nu)\equiv\exists n\in R.\ \nu=\mathsf{cnat}(n)$。
+\[
+ \tau_R =
+     \mathsf{CTOver}(\mathsf{nat},Q_R)
+       \ \cap\ \mathsf{CTUnder}(\mathsf{nat},Q_R).
+\]
+限定词的 support 恰为结果绑定变量 $\{\nu\}$，没有自由变量。
+类型中的 $R$ 由程序结构计算。例如 H7 返回的限定词为
+$\nu=\obs{1}\lor\nu=\obs h$，它同时给出对结果的上界以及两个可达见证。
+
+\paragraph{声明式规则及其语义证明}
+原有布尔匹配规则要求条件为自由变量，基准编码还会直接匹配布尔常量。
+增加规则 \textsc{CT-ClosedBase} 以直接对已求得精确结果的闭合项赋型。
+设 $P$ 为常量上的谓词，$\tau_{b,P}$ 为其 over 和 under 类型的交，
+$Q_P(\nu)\equiv\exists c.\,P(c)\land\nu=c$。该规则要求
+\[
+\begin{gathered}
+ \mathsf{context\_typing\_wf}(\Sigma,\Gamma,e,\tau_{b,P}),\quad
+ \mathsf{tm\_lvars}(e)=\varnothing,\quad
+ \varnothing\vdash_{\rm basic} e:b,\quad \mathsf{must\_terminating}(e),\\
+ \forall v.\quad e\longrightarrow^*\ret v
+     \ \iff\ \exists c.\ P(c)\land v=\mathsf{vconst}(c).
+\end{gathered}
+\]
+结论为 $\Gamma\ct e:\tau_{b,P}$。\code{closed_base_denote} 利用双向可达性证明
+$Q_P$ 与语义中 $e$ 的结果限定词外延相等，再由闭合性、基本类型和终止性
+建立类型解释中的守卫。\code{Fundamental} 使用这条引理处理新规则。
+算法通过前述两个结构归纳定理产生规则前提。
+
+\paragraph{预期箭头怎样进入函数体}
+取 $e=\ret(\lambda x:\mathsf{nat}.\,\ret x)$，
+$A=\mathsf{lift\_ty}(\mathsf{nat})=\mathsf{CTOver}(\mathsf{nat},\top)$，
+$S_n=\mathsf{const\_precise\_ty}(\mathsf{cnat}(n))$。
+只给出程序时，算法将 $x:A$ 放入上下文，查询 $x$ 合成 $A$，得到
+$\varnothing\vdash e\Rightarrow A\to A$。
+给定预期箭头 $S_7\to S_7$ 时，算法检查参数注释与 $\lfloor S_7\rfloor$ 一致，
+随后构造
+\[
+  \frac{\displaystyle
+        \frac{x:S_7\vdash\ret x\Rightarrow S_7}
+             {x:S_7\vdash\ret x\Leftarrow S_7}}
+       {\varnothing\vdash e\Leftarrow S_7\to S_7}.
+\]
+若预期箭头为 $S_7\to S_8$，同一程序体合成 $S_7$，与预期结果 $S_8$ 的转换检查失败。
+模块 \code{ServiceTyping} 验证了这三个判断。\code{identity_checks_closed_contract}
+还量化任意 $A$。给定 $A$ 与 $A\to A$ 在空环境下良构，检查
+$\ret(\lambda x:\lfloor A\rfloor.\,\ret x)\Leftarrow A\to A$ 成功。
+
+\section{22 个基准的整程序类型}\label{sec:whole}
+H8 的 \code{H8_type} 直接检查开放项 $e$ 在给定 $\Gamma$ 下的合成结果和判断
+$\Gamma\ct e:A$，其中 $A=\mathsf{CTOver}(\mathsf{nat},\top)$。
+其余 21 个基准使用编码 $e_{i,t}=\mathsf{residual}(p_i,t,\mathsf{emit\_value})$。
+$i$ 固定输入和初态，$t$ 是编码消耗的有限自然数选择序列。类型推导的输入是
+$\varnothing,e_{i,t}$。\code{whole_type_exact} 与 \code{whole_type_none} 证明
+\[
+\begin{aligned}
+\mathsf{whole\_type}(p_i,t)&=
+  \begin{cases}\mathsf{Some}(\tau_{R(e_{i,t})}) & T(e_{i,t}),\\
+                \mathsf{None} & \neg T(e_{i,t}),\end{cases}\\
+\mathsf{whole\_type}(p_i,t)=\mathsf{None}
+  &\iff \forall\tau.\ \neg(\varnothing\ct e_{i,t}:\tau).
+\end{aligned}
+\]
+在 \code{closed_typing_total} 的证明中，将 \code{concrete_Fundamental}
+用于空环境的单位资源，从类型解释取出程序必须终止的条件。
+这条完备性结论的范围是上述闭合编码。对任意 $p,t$ 和给定范围 $S$，
+令 $u=\mathsf{residual\_numeric}(p,t)$。\code{whole_check_exact} 给出检查结果
+\[
+ \mathsf{whole\_check}(p,t,S)=
+ \mathsf{Upper}(u,S)\land \mathsf{included}(S,R(u)).
+\]
+取 $S=R(u)$，\code{whole_check_own} 证明该值等于 $T(u)$。
+\path{ContextTyping/examples/SynthesisBenchmarks.v} 将同一算法用于表中各项，
+对编码输入证明两种模式成功的条件。H8 直接在开放项上使用两个入口，推导见第~\ref{sec:open-service}~节。
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule 基准 & 对整个 $e_{i,t}$ 返回 $\mathsf{Some}(\tau_R)$ 的条件\\\midrule
+H2、H7、G4--G6、N1--N6 & 任意输入和任意 $t$。H2 对遍历归纳，N2 对剩余循环次数归纳。\\
+H1、H5 & 提供可调用回调对所有选择序列均终止的契约。H1 对遍历归纳，H5 对请求序列归纳。\\
+H3、H4、H6 & 分别要求公开报告上的 worker、入口单元上的回调、参数 $1$ 上的回调对所有选择序列均终止。\\
+H9 & 秘密选择的回调在当前入口对所有选择序列均终止。\\
+G1、G3 & 充要条件为 $t\ne[\,]$。\\
+G2 & 充要条件为 $t=n::t'$ 且 $n\le 9$。\\
+G7 & 充要条件为 $|t|\ge|xs|$。每个输入节点消耗一次选择。\\
+\bottomrule
+\end{tabularx}
+\end{center}
+回调行给出整程序赋型的充分条件。\code{every_tape_exact} 证明回调契约等价于
+该回调自身在每个 $t$ 上都能得到整程序类型。下一节的安全规格只量化完成执行，
+保留其原有回调契约。
+
+\paragraph{N1 的公开结果契约}
+\code{N1_checks_public_result} 对所有 $l,h:\mathbb Z$ 和选择序列 $t$，
+用检查入口验证给定的单元素范围 $\{\obs{2l}\}$。$l,h$ 是生成 CoreLang 项的
+Rocq 参数，生成项的类型上下文为空。证明展开通用检查器后使用两个整数比较的规格。
+当 $0<h$ 时，两个条件依次为真、假，结果为 $2l$。当 $h\le 0$ 时，
+两个条件依次为假、真，结果为 $l+l$。证明脚本用 \code{lia} 排除不相容的
+条件组合并证明 $l+l=2l$，随后由范围包含的自反性同时完成 over 和 under 检查。
+
+\paragraph{部分分支发散时如何读取观察}
+G1 在 $t=[\,]$ 时生成 \code{coin bottom bottom}，两个分支都发散。
+\code{G1_empty_has_no_type} 对每个 $h,\tau$ 排除整程序判断。
+G2 在 $h=0,t=[10]$ 时，正分支发散，负分支返回 $-10$。
+\code{G2_mixed_whole} 与 \code{G2_mixed_result} 分别给出整个项的
+\code{None} 和唯一完成观察。对所有编码项，\code{completing_term} 保留总终止的
+原项，对部分终止项递归保留可返回的选择，所有分支均发散时返回 \code{None}。
+若结果为 $\mathsf{Some}(e')$，\code{completing_term_preserves} 对任意值 $v$ 证明
+$e\longrightarrow^*\ret v\iff e'\longrightarrow^*\ret v$，且 $e'$ 的全部分支终止。
+当 $\mathsf{infer\_context\_type}(\varnothing,e')=\mathsf{Some}(\tau)$ 时，
+\code{accepts} 读取结果限定词在单例 store $[\nu\mapsto\obs a]$ 上的真假。令
+\[
+\begin{split}
+ P_i(a)\ \equiv\ \exists t,e',\tau.\;&
+   \mathsf{completing\_term}(e_{i,t})=\mathsf{Some}(e')\ \land\\
+ &\mathsf{infer\_context\_type}(\varnothing,e')=\mathsf{Some}(\tau)
+      \ \land\ \mathsf{accepts}(\tau,\obs a).
+\end{split}
+\]
+\code{inferred_results_exact} 证明 $P_i(a)\iff\mathsf{image}(p_i,a)$。
+这条等价从 \code{computation} 开始。对有堆的源程序，还须证明源求值与
+\code{image} 的对应。这 21 项使用 \path{inferred_NI_context}
+或 \code{inferred_GNI_context} 解释结果上下文。H8 直接从 CoreLang 完成执行构造结果世界。
+两组推导分别检查程序类型与跨输入的观察关系。H7 可以在每个输入上获得精确的
+整程序类型，同时跨输入的 GNI 有反例。
+
+\section{对哪些结果赋予类型}
+设 $i,j$ 为初态，$L(i,j)$ 表示公开输入相等。输入可以包含闭包私有状态。
+公开观察 $a$ 可以是单个整数，也可以是一次遍历的异常和调用次数、整个回调序列，
+或按发送顺序排列的通知列表。将一个可数类型的观察编码为
+$\obs a=\mathsf{cnat}(\mathsf{encode\_nat}(a))$。编码具有单射性。
+令 $P_i(a)$ 表示输入 $i$ 上存在一次返回观察 $a$ 的完成执行。
+给定结果变量 $o$，将一组观察 $P$ 表示为以下资源。
+\[
+ W_o(P)=\{[o\mapsto\obs a]\mid P(a)\},\qquad
+ \mathrm{dom}(W_o(P))=\{o\}.
+\]
+构造此 \code{WfWorld} 要求 $\exists a.\,P(a)$。没有完成执行的初态不提供结果记录。
+结果值本身具有原有判断
+$\varnothing\ct\ret\,\obs a:\mathsf{const\_precise\_ty}(\obs a)$，
+由 \code{CT_Const} 推出。它同时给出针对同一常量的 over 和 under 精化。
+
+\paragraph{NI 的结果上下文}
+令 $B=\{\nu:\mathsf{nat}\mid\top\}$ 表示 \code{CTOver TNat qual_top}，
+$\Low=\square B$ 表示 \code{CTPersist} 作用于 $B$。
+基类型限定词的 support 为 $\{\nu\}$，绑定结果后，外部可见变量为 $o$。
+设 $D$ 是任意初态集合，满足 $\forall i,j\in D.\,L(i,j)$。
+令 $P_D(a)\equiv\exists i\in D.\,P_i(a)$。检查
+\[
+ \forall D,\ o.\quad (\exists a.\,P_D(a))\ \Longrightarrow\
+ W_o(P_D)\models\sem{o:\Low}.
+ \tag{NI}
+\]
+\code{output_persistent_iff} 证明，对任意有成员的 $P$，
+$W_o(P)\models\sem{o:\Low}$ 当且仅当 $\forall x,y.\,P(x)\land P(y)\Rightarrow x=y$。
+持久绑定强制投影到 $\{o\}$ 的资源为单例。反向由
+\code{low_context_ty_intro} 引入持久类型。
+当 $L$ 自反且对称时，\code{ni_context_iff} 将上式化为
+$L(i,j)\land P_i(x)\land P_j(y)\Rightarrow x=y$。
+
+\paragraph{GNI 的结果上下文}
+取两个不同的新鲜变量 $h,o$。$h$ 保存可数类型的完整初态 $i$，$o$ 保存公开输出 $a$。
+对上述每个 $D$，定义 $R_D(i,a)\equiv i\in D\land P_i(a)$。其精确结果资源为
+\[
+ W_{h,o}(R_D)=\{
+ [h\mapsto\obs i,\ o\mapsto\obs a]\mid R_D(i,a)\}.
+\]
+资源的 support 恰为 $\{h,o\}$。原有的分离上下文直接给出 GNI 的判断
+\[
+ \forall D,h\ne o.\quad
+  (\exists i,a.\,R_D(i,a))\Longrightarrow
+    W_{h,o}(R_D)\models\sem{(h:B)*(o:B)}. \tag{GNI}
+\]
+\code{separated_result_iff} 对任意非空二元关系 $R$ 给出
+\[
+ W_{h,o}(R)\models\sem{(h:B)*(o:B)}
+ \ \Longleftrightarrow\
+ \forall i,x,j,y.\ R(i,x)\land R(j,y)\Longrightarrow R(i,y).
+\]
+前向证明把 $[i,x]$ 和 $[j,y]$ 投影到分离上下文的左右资源，将两个投影组合，
+再由资源扩展关系取回具有 $[i,y]$ 的记录。反向证明分别取 $R$ 的两个边缘投影。
+重组条件保证两个投影的乘积恰好等于 $W_{h,o}(R)$，从而可引入 \code{CtxStar}。
+
+另一个等价判断使用每个初态自己的输出资源。由 \code{separated_GNI_iff}，
+当 $L$ 自反且对称时，上式等价于
+\[
+ \forall o,i,j.\quad
+ \begin{aligned}
+ &L(i,j)\land (\exists x.\,P_i(x))\land(\exists y.\,P_j(y))\\
+ &\quad\Longrightarrow\
+ W_o(P_i)\models\sem{o:B}\ \land\ W_o(P_i)=W_o(P_j).
+ \end{aligned}
+ \tag{1}
+\]
+两侧资源的相等性保留全部结果。单侧的 $o:B$ 只提供基类型约束。
+\code{output_world_eq} 将资源相等展开为每个 $a$ 在两侧的可达性相同。
+\code{gni_context_iff} 在 $L$ 对称时将它化为
+\[
+ \forall i,j,x,y.\quad L(i,j)\land P_i(x)\land P_j(y)\ \Longrightarrow\ P_i(y).
+\]
+因此 $x$ 只见证第一个输入有完成执行，匹配运行的目标输出是 $y$。
+若公开输入和秘密快照 $H$ 共同确定初态，\code{gni_context_mix}
+证明这与基准的 HHL 后置断言等价。在同一输入集合中能找到记录 $c$，
+其初始秘密等于第一条记录的秘密，公开输出等于第二条记录的输出。
+G1--G7 以及 H7 均满足上述输入条件。
+
+\section{观察编码与 CoreLang 小步语义}
+对闭合实例 $e$，记 $e\Downarrow v$ 为已有小步语义
+$e\longrightarrow^{*}\ret v$。实现 \code{infer} 接受原有的 \code{tm}、
+自然数深度 $n$ 和目标值 $v$，生成 Rocq 命题。令
+$R(e,v)\equiv e=\ret v\land\mathsf{lc}(v)$，则
+\[
+ \Gen_0(e,v)=R(e,v),\qquad
+ \Gen_{n+1}(e,v)=R(e,v)\lor
+        \mathsf{next}(e,\lambda e'.\,\Gen_n(e',v)).
+\]
+$\mathsf{next}$ 对当前项做模式匹配。以下各项都包含原语义的局部闭合前提。
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule 当前表达式 & 对后继的验证条件 $K$ 做的替换\\\midrule
+$\mathsf{let}\ x=\ret w\ \mathsf{in}\ e$ & 传播 $K(e[w/x])$。若绑定表达式仍能执行一步，则保留同一个 let 上下文。\\
+$(\lambda x.e)\,w$ & 传播 $K(e[w/x])$。遇到 \code{vfix} 时按 CoreLang 的 \code{HS_Fix} 展开普通参数和递归自引用。\\
+$\mathsf{op}\ c$ & 生成 $\exists d.\ \mathsf{prim\_step}(\mathsf{op},c,d)\land K(\ret d)$。自然数生成器的见证范围为全部自然数。\\
+$\mathsf{match}\ b\ e_t\ e_f$ & 匹配到布尔常量后，只向相应分支传播 $K$。\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\code{infer_sound} 与 \code{infer_complete} 给出
+$\exists n.\,\Gen_n(e,v)\iff e\Downarrow v$。指定深度未找到结果，只能排除该深度内的见证。
+对带自由变量的高阶客户端，先实例化输入，或者在函数调用处使用已证明的回调契约。
+\code{run_callback_exact} 还允许直接传入 CoreLang 项。
+该定理对有限小步调度进行编码，并证明由此得到的结果集合与原项的完成执行一致。
+它按规定的数据表示读取返回值。带隐藏状态的接口可以把状态和值一起编码。
+
+\paragraph{按程序结构计算精确的结果条件}
+基准的带状态代码采用显式传递状态的编码。写 $J(p,a)$ 表示
+\code{image p a}。使用以下等式，可以避免逐层展开整次执行的深度。
+\[
+\begin{aligned}
+J(\mathsf{finish}\ x,a)&\iff x=a,& J(\mathsf{diverge},a)&\iff\bot,\\
+J(\mathsf{branch}\ b\ p\ q,a)&\iff
+  \begin{cases}J(p,a)&b=\mathsf{true},\\J(q,a)&b=\mathsf{false},\end{cases}
+&J(\mathsf{choose}\ p\ q,a)&\iff J(p,a)\lor J(q,a),\\
+J(\mathsf{draw}\ f,a)&\iff\exists n:\mathbb N.\,J(f(n),a),&
+J(\mathsf{call}\ p,a)&\iff J(p,a),\\
+J(\bind(p,k),a)&\iff\exists w.\,J(p,w)\land J(k(w),a).&&
+\end{aligned}
+\]
+顺序组合的两处 $w$ 必须取同一个见证。共享引用更新后的内容或闭包捕获的数据，
+都通过这个见证传入后续计算。对源程序中的实际回调，另需证明其入口和出口
+之间的关系，例如 H1 的状态及异常契约。单独的 $\mathsf{call}$ 只编码一次
+高阶调用的控制过程。
+
+\paragraph{编码与 CoreLang 的对应}
+\code{residual} 在给定输入和有限自然数选择序列 $t$ 后生成一个 CoreLang 项。
+布尔选择直接使用 \code{op_boolGen}。无界选择消耗 $t$ 的下一项，序列用尽时
+进入经证明没有完成结果的递归项。$\mathsf{call}$ 生成把 thunk 作为值传入的
+CoreLang 函数应用。程序数据上的确定性运算可以在生成项时计算。
+对任意局部闭合的观察续延 $K$，\code{residual_exact} 证明了固定序列的双向对应。
+对于返回观察常量的续延，\code{residual_typed} 给出原有的基本类型判断
+$\Gamma\vdash_{\mathrm{basic}}\mathsf{residual}(p,t,\lambda z.\ret\,\obs z):\mathsf{nat}$。
+在返回编码常量的续延上隐藏 $t$，得到
+\[
+ J(p,a)\iff
+ \exists t,n.\ \Gen_n(\mathsf{residual}(p,t,\lambda z.\ret\,\obs z),\obs a).
+\]
+\code{infer_NI} 和 \code{infer_separated_GNI} 分别将右式连接到持久绑定和分离上下文。
+对 G1、G2、G3、G7 还分别证明了使用 \code{op_natGen} 的单个生成程序与
+$J$ 具有相同的指定观察，详见第~\ref{sec:bench} 节。
+各个基准的 Rocq 证明给出所需的回调契约或循环不变量。
+
+\paragraph{从接口规格到推导结论}
+输入包括程序、公开输入关系 $L$、公开观察函数以及适用的回调契约。
+对相关初态 $i,j$，令 $V_i(a)$ 为上式右侧的验证条件。
+推导 NI 时引入 $V_i(x),V_j(y)$，以 $x=y$ 为目标。推导 GNI 时引入同样的两个前提，
+以 $V_i(y)$ 为目标，其见证包含在初态 $i$ 上作出的选择。
+以 G1 为例，初态 $h$ 执行任意整数加法。将目标输出 $y$ 代入 $h+k=y$，
+选择 $k=y-h$ 即产生对应的执行。又如 G2 附有 $k\le9$ 的假设，
+输入 $11$ 可以返回 $20$，输入 $10$ 有完成执行但无法返回 $20$。
+这组输入和输出证明分离上下文的否定。对递归或任意回调，需要用归纳或回调契约
+消解验证条件。\code{infer} 生成命题，整套推导没有对任意程序自动决定 NI 或 GNI 的算法。
+
+\section{三个高阶推导与一条原生程序类型}
+\subsection{H4：回调返回后的标志决定能否公开载荷}
+两次回调分别接收 $(b,d)$ 和 $(b',d')$。前后维持关系
+\[
+ I((b,d),(b',d'))\equiv b=b'\land(b=\mathsf{false}\Rightarrow d=d').
+\]
+初始化给出 $I((\mathsf{true},h),(\mathsf{true},h'))$，对秘密整数没有相等要求。
+设 $p,q$ 为两次完成的回调返回的单元内容。由回调规格得到 $I(p,q)$。
+若标志为真，两次读取均返回 $42$。若标志为假，利用 $I$ 得到两边载荷相等。
+因此同一结果世界满足 $o:\square B$。
+\code{H4_heap} 对同一新鲜地址进行分配、回调、解引用，并给出与显式单元状态的
+双向对应。\code{H4_native} 还检查了一个直接调用 CoreLang 函数值 $f$ 的程序。
+其编码用一个函数表示单元，两个选择参数分别读取标志和载荷。
+\code{H4_callback_context} 则直接以 CoreLang 应用的完成结果为回调规格。
+
+\subsection{H5：连续请求使用上一次调用留下的缓存}
+令 $g$ 是固定的公开函数图。回调的隐藏状态可以变化，每次完成的
+$F(x,s)$ 必须返回 $(g(x),s')$。初始化完成后缓存为 $(0,g(0))$。
+对任意有限请求序列 $q::qs$，假设入口缓存 $(k,a)$ 满足 $a=g(k)$。
+\[
+\begin{array}{c|c|c}
+  & \text{本次返回值} & \text{递归使用的缓存及隐藏状态}\\\hline
+ q=k & a=g(q) & (q,a),\ s\\
+ q\ne k,\ F(q,s)\Downarrow(v,t) & v=g(q) & (q,v),\ t
+\end{array}
+\]
+由归纳假设，完成的后缀返回 $\mathsf{map}(g,qs)$，故完整返回值为
+$g(q)::\mathsf{map}(g,qs)$。缓存未命中且回调发散时，该路径没有完成记录。
+\code{cache_exact} 检查缓存转移与结果之间的双向对应，\code{H5_NI}
+在回调隐藏状态类型 $S$ 上全称量化。对纯函数值接口，
+\code{H5_native_graph} 另行证明专门化的 CoreLang 客户端具有同样的结果。
+生成程序使用已知的 $g$ 和请求序列保存缓存摘要，初始化及每次未命中仍实际调用 $f$。
+这条附加定理取 $S=\mathsf{unit}$。
+
+\subsection{共享掩码：逐次调用与联合观察}
+附加例子 $\mathsf{make}(h)$ 选择一位 $k$，返回
+$f_k(b)=\mathsf{if}\ b\ \mathsf{then}\ k\mathbin{\mathrm{xor}}h\ \mathsf{else}\ k$。
+对固定 $b$ 和任意目标位 $y$，取
+$k=\mathsf{if}\ b\ \mathsf{then}\ y\mathbin{\mathrm{xor}}h\ \mathsf{else}\ y$
+即可返回 $y$。同一闭包先接收假、再接收真时，
+\[
+ \Out_h=\{(k,k\mathbin{\mathrm{xor}}h)\mid k\in\{\mathsf{false},\mathsf{true}\}\}.
+\]
+$h=\mathsf{false}$ 时两位相等，$h=\mathsf{true}$ 时两位不同。
+例如 $(\mathsf{false},\mathsf{true})$ 只能在后一种情况下出现。
+\code{two_reads} 对实际包含两次 \code{tapp} 的 CoreLang 项给出结果等式。
+\code{shared_not_GNI} 使用这个联合观察。两次应用共享第一次 let 绑定的函数值。
+
+\subsection{H8 的共享堆与 CoreLang 状态传递}\label{sec:open-service}
+作者工件的 \code{lambda_service} 是 $\lambda_{\mathrm{sec}}$ 中的开放项
+$(f\,h)\mathbin{;;}(g\,k)$。\code{lambda_typed} 对两个参数类型分别量化，
+两个回调都返回低布尔值。令 $(e,\sigma)\Downarrow(v,t)$ 表示源项从堆
+$\sigma$ 执行到值 $v$ 和堆 $t$。按左侧顺序求值上下文 \code{SeqCtx}
+和头部规则 \code{SeqBetaS}，若第一次调用在 $t$ 上返回，随后从
+$t$ 执行第二次调用。返回布尔值已经足以观察这条堆依赖。
+\href{https://raw.githubusercontent.com/logsem/iris-tini/1f3440dc1a992329635a25b1fd81703cd058c817/theories/examples/lambda_service.v}{作者的程序和类型定理}，
+\href{https://raw.githubusercontent.com/logsem/iris-tini/1f3440dc1a992329635a25b1fd81703cd058c817/theories/lambda_sec/lang.v}{源语言的求值规则}。
+
+例如，两个回调捕获同一个公开布尔引用 $r$，初值为假。取
+$f_d=\lambda h.\,(r\gets d)\mathbin{;;}\mathsf{false}$，
+$g=\lambda k.\,!r$，其中 $d$ 是固定的公开位。\code{StoreS} 将堆更新为
+$t=\sigma[r\mapsto d]$，两个 $f_d$ 都返回假。\code{LoadS} 在 $t$ 中读取
+$r$，所以服务的返回值恰为 $d$。
+
+\paragraph{显式传递状态的开放项}
+设 $A=\mathsf{CTOver}(\mathsf{nat},\top)$，$M$ 为状态的表示类型。
+五个自由变量 $F,G,h,k,s$ 在 Rocq 中的编号依次为 $1,\ldots,5$。
+箭头向右结合，括号表示上下文的逗号构造。
+\[
+  \Gamma_M =
+  \big((F:A\to M\to M,\ G:A\to M\to A),\
+       (h:A,\ (k:A,\ s:M))\big).
+\]
+源程序丢弃第一次调用返回的布尔值。目标回调 $F$ 返回中间状态，
+$G$ 返回布尔值与终态的联合编码。开放项 \code{body} 展开为以下 CoreLang 程序。
+\begin{lstlisting}
+let next = (let run_f = F h in run_f s) in
+let run_g = G k in run_g next
+\end{lstlisting}
+\paragraph{从 $\Gamma_M$ 推导返回类型}
+对每个应用先合成函数类型，再按定义域检查实参。表中省略每一行共有的 $\Gamma_M$。
+\[
+\begin{array}{llll}
+\text{附加绑定} & \text{函数合成} & \text{实参检查} & \text{应用合成}\\
+\varnothing & F\Rightarrow A\to M\to M & h\Leftarrow A & F\,h\Rightarrow M\to M\\
+\mathit{run\_f}:M\to M & \mathit{run\_f}\Rightarrow M\to M & s\Leftarrow M & \mathit{run\_f}\,s\Rightarrow M\\
+\mathit{next}:M & G\Rightarrow A\to M\to A & k\Leftarrow A & G\,k\Rightarrow M\to A\\
+\mathit{next}:M,\ \mathit{run\_g}:M\to A & \mathit{run\_g}\Rightarrow M\to A &
+\mathit{next}\Leftarrow M & \mathit{run\_g}\,\mathit{next}\Rightarrow A
+\end{array}
+\]
+每次处理 \code{let} 都用新鲜变量打开其程序体。
+由 $h:A$ 与 $s:M$，两次应用 \code{infer_application}、一次应用 \code{infer_let}，
+得到第一次完整调用的类型 $M$。
+在 $\Gamma_M,\mathit{next}:M$ 中，它再读取 $k:A$，给 $G\,k$ 赋型 $M\to A$。
+加入 $\mathit{run\_g}:M\to A$ 后，最后一次应用以 $\mathit{next}:M$ 为实参得到 $A$。
+依次对绑定 $\mathit{run\_g}$ 和 $\mathit{next}$ 的两个 \code{let} 使用 \code{infer_let}，得到整个 $e$ 的类型 $A$。
+\code{H8_type} 验证 $M=A$ 时合成入口返回 $\mathsf{Some}(A)$、检查入口接受 $A$ 及判断 $\Gamma_A\ct e:A$。
+\code{bit_store_client_inferred} 还检查 $M=\mathsf{CTOver}(\mathsf{bool},\top)$ 的实例。
+
+\paragraph{两个回调的 NI 契约}
+固定 CoreLang 回调值 $F,G$。设状态集合 $S$ 可数，$E:S\to\mathsf{value}$ 表示入口及中间状态，
+$p:S\to\mathbb N$ 取公开投影，记 $s\sim s'$ 当且仅当 $p(s)=p(s')$。
+写 $C_f(h,z)\Downarrow v$ 表示 \code{call_with_store} 先将 $f$ 应用于自然数 $h$，
+再将所得函数应用于 CoreLang 值 $z$，经小步求值返回 $v$。
+对任意两个秘密和任意两次完成执行，契约分别为
+\begin{align*}
+&s\sim s' \ \land\ C_F(h,E(s))\Downarrow w \ \land\ C_F(h',E(s'))\Downarrow w'\\
+&\qquad\Longrightarrow \exists t,t'.\ w=E(t)\ \land\ w'=E(t')\ \land\ t\sim t',
+  \tag{F}\\[.4em]
+&t\sim t' \ \land\ C_G(k,E(t))\Downarrow v \ \land\ C_G(k',E(t'))\Downarrow v'\\
+&\qquad\Longrightarrow \exists b,u,u'.\
+  v=\obs{(b,u)}\ \land\ v'=\obs{(b,u')}\ \land\ u\sim u'.
+  \tag{G}
+\end{align*}
+其中 $b$ 为布尔值。两个契约量化任意目标返回值，因此也证明了中间状态和最终结果具有所需的表示。
+
+固定 $F,G$，记实例化程序为 $e(h,k,z)$。当 $G$ 局部闭合时，
+\code{client_results} 给出
+\[
+ e(h,k,E(s))\Downarrow v
+ \iff \exists w.\ C_F(h,E(s))\Downarrow w\ \land\ C_G(k,w)\Downarrow v .
+\]
+对从 $s\sim s'$ 开始的两条执行分别取出 $w,w'$。由 (F) 得到 $w=E(t)$、
+$w'=E(t')$ 及 $t\sim t'$。将这两个等式代入第二次调用，由 (G) 得到同一返回位 $b$
+及 $p(u)=p(u')$。这就是 \code{state_client_NI} 的结论。公开观察满足
+$(p(u),b)=(p(u'),b)$，终态的私有部分可以不同。
+
+\code{H8_NI} 对初态集合 $D$ 要求其中任意两个初态的公开投影相等。
+\code{public_outputs} 从 $D$ 中所有完成执行收集 $(p(u),b)$。
+只要有一个结果，即可用 \code{output_persistent_iff} 将上述两两相等写成
+$W_o(P_D)\models\sem{o:\Low}$。对共享布尔单元，\code{writer_exact}
+证明 $F$ 返回写入位 $d$，\code{reader_exact} 证明 $G$ 在状态 $t$ 返回 $\obs{(t,t)}$。
+\code{writer_contract} 和 \code{reader_contract} 分别证明 (F)、(G)，
+\code{shared_cell_NI} 由此得到该实例的结果上下文。对任意入口位及秘密，
+\code{shared_cell_result} 给出的可达结果恰为 $\obs{(d,d)}$。
+
+\paragraph{源回调与目标回调的对应义务}
+固定两个秘密。记 $R_f(\sigma,a,t)$、$R_g(t,b,u)$ 为各次源调用的
+入口堆、返回位与出口堆关系。令 $E$ 表示堆的目标表示。
+\code{state_client_values} 要求所有入口堆和所有目标返回值分别满足
+\[
+\begin{aligned}
+ C_F(h,E(\sigma))\Downarrow w
+   &\iff \exists a,t.\ R_f(\sigma,a,t)\land w=E(t),\\
+ C_G(k,E(t))\Downarrow w
+   &\iff \exists b,u.\ R_g(t,b,u)\land w=\obs{(b,u)} .
+\end{aligned}
+\]
+在第二个回调与其秘密参数局部闭合的前提下，该定理给出客户端结果的双向刻画
+\[
+ e\Downarrow v\iff
+   \exists a,t,b,u.\ R_f(\sigma,a,t)\land R_g(t,b,u)\land v=\obs{(b,u)}.
+\]
+这里 $e$ 的入口状态是 $E(\sigma)$。\code{state_client_exact} 因此给出指定
+$(b,u)$ 的双向可达性。将这一结论应用到具体的 $\lambda_{\mathrm{sec}}$ 闭包时，
+须对该闭包的堆求值与 CoreLang 实现分别验证对应义务。
+
+\section{逐项规格与证明}\label{sec:bench}
+下表的 $I\Rightarrow O$ 表示初始公开投影 $I$ 相等时比较终态观察 $O$。
+NI 比较任意两条完成执行。GNI 要求为目标输出构造具有指定秘密的完成执行。
+“反例”表示已证明相应类型规格的否定。$u$ 为公开状态投影，$H$ 为秘密快照。
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l l Y Y@{}}
+\toprule 项目 & 性质 & 公开输入 $\Rightarrow$ 公开输出 & 契约、不变量或反例\\\midrule
+H1 & NI & $(|xs|,u)\Rightarrow(\mathrm{calls},\mathrm{ex},u')$ & 相关回调的公开状态和异常相等。对 \code{traversal} 归纳，异常分支在同一轮停止。\\
+H2 & NI & $|xs|\Rightarrow\mathrm{count}$ & 回调递增同一新鲜地址。\code{H2_heap} 从初值 $0$ 得到 $|xs|$，\code{count_at_exact} 允许任意入口计数。\\
+H3 & NI & $(\mathrm{report},u)\Rightarrow u'$ & 标志固定为假，\code{H3_reference} 将实际报告地址和调用前的内容传给 worker 契约。\\
+H4 & NI & $()\Rightarrow o$ & \code{ValDep.H4_NI} 使用依值分类的单元关系 $I$。\\
+H5 & NI & $qs\Rightarrow\mathrm{out}$ & 有限顺序请求，同一缓存，每次完成的回调遵循 $g$。\\
+H6 & NI & $()\Rightarrow o$ & 将私有单元覆盖为 $1$，完成的回调保持 $1$，读取仍为 $1$。\\
+H7 & GNI 反例 & $()\Rightarrow o$，$H=v$ & 子线程先写 $v$、再写 $1$。父线程一次读取的结果恰为 $\{1,v\}$。秘密 $2$ 无法匹配秘密 $0$ 的输出 $0$。\\
+H8 & NI & $u\Rightarrow(u',o)$ & $F$ 返回公开投影相等的中间状态。$G$ 在这些状态上返回相同的布尔值及相等的终态公开投影。\\
+H9 & NI & $u\Rightarrow(u',())$ & 秘密可以选择不同回调，每个完成的分支都保持自己的公开状态，返回单位值。\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l l Y Y@{}}
+\toprule 项目 & 性质 & 公开输入 $\Rightarrow$ 公开输出 & 精确的结果或匹配见证\\\midrule
+G1 & GNI & $()\Rightarrow o$ & 取 $y=o-h$ 即可返回任意目标整数 $o$。\\
+G2 & GNI 反例 & $()\Rightarrow o$ & 输出恰为 $o\le h+9$。$h=11$ 可返回 $20$，$h=10$ 无法返回 $20$。\\
+G3 & GNI & $l\Rightarrow o$，$l\ge0$ & 两个分支的输出集合均为 $\{o\mid o\ge l\}$，见证分别为 $o-l$ 与 $o$。\\
+G4 & GNI & $\mathrm{low}\Rightarrow o$ & 每个秘密均可翻转或保持当前位，得到 $\{0,1\}$。\\
+G5 & GNI 反例 & $\mathrm{low}\Rightarrow o$ & 固定公开输入为 $0$。秘密 $1$ 可返回 $1$，秘密 $0$ 只能返回 $0$。\\
+G6 & GNI & $()\Rightarrow o$ & 两个分支的结果均为 $\{1,2\}$，匹配执行可以选取相反的选择位置。\\
+G7 & GNI & $|xs|\Rightarrow\mathrm{out}$ & 对每个新节点，令掩码为当前前缀和与目标元素的 XOR。这些选择恰能生成所有等长整数序列。\\
+N1 & NI & $l\Rightarrow o$ & 令 $x=\mathsf{if}\ h>0\ \mathsf{then}\ 2l\ \mathsf{else}\ l$。若 $h\le0$ 则返回 $x+l$，否则返回 $x$。两条路径都返回 $2l$。\\
+N2 & NI & $()\Rightarrow(i,w,x)$ & $x-i$ 每轮减少 $1$，$x>0$ 排除秘密写入，终值为 $(200,2,200)$。\\
+N3 & NI 反例 & $(y_0,y_1,y_2)\Rightarrow(i,y'_0,y'_1,y'_2)$ & 秘密取 $0,1$ 时，三轮后的 $(3,\mathrm{priv},0,0)$ 暴露秘密。\\
+N4 & NI & $\mathrm{prod}\Rightarrow o$ & 两个地址 $0,1$ 不同，第二次写入后读取 $0$ 得到原产品。对任意可数元素类型成立。\\
+N5 & NI & $P(rs)\Rightarrow\mathrm{out}$ & $P$ 保留评分和评论的输入顺序。投影与按公开键的插入、排序可交换。\\
+N6 & NI 反例 & $P(rs)\Rightarrow\mathrm{out}$ & 对不同公开记录 $A,B$ 对调秘密标识 $0,1$，通知顺序由 $[A,B]$ 变成 $[B,A]$。\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{无界生成器的原生实现}
+G1 的原生项用布尔选择区分符号，用 \code{op_natGen} 生成幅度。整数采用正负
+分开、负数表示为 $-1-n$ 的规范表示。G2 在非负上界下生成有界的非负分支与
+全部负整数，在负上界下对负数的幅度设置下界。两者均与源程序的终态观察逐值等价。
+G3 在一个原生自然数生成器上执行 $l$ 次后继操作。
+G7 的原生生成器产生一个任意自然数，公开观察函数使用原有的可数编码将它解码
+为长度 $|xs|$ 的整数列表。无效编码映射到同长度的全零列表。
+任意满足长度条件的列表都有自己的有效编码。该观察函数只依赖公开长度。
+\code{G7_pointers} 另行检查从任意良构输入链表指针读取、向新分配的输出节点
+建立前驱指针、再读回返回序列的双向对应。地址本身与线程运行时间均不在基准的公开观察中。
+
+\section{证明文件与复现}
+\begin{center}\footnotesize
+\renewcommand{\arraystretch}{1.08}
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule Rocq 模块 & 可检查的定义与定理\\\midrule
+\code{ClosedBaseTyping}、\code{Typing}、\code{Soundness} & 闭合结果限定词、\code{CT_ClosedBase} 及 \code{Fundamental}。\\
+\code{ContextSynthesis}、\code{ProgramInference} & \code{check_upper_spec}、\code{check_exact_sound}、双向推导过程 \code{bidirectional}、两个入口的可靠性 \code{infer_context_type_sound} 和 \code{check_context_type_sound}。\\
+\code{SynthesisObservations} & \code{whole_type_exact}、\code{whole_check_exact}、\code{whole_check_own}、\code{whole_type_none}、\code{inferred_results_exact}。\\
+\code{SynthesisBenchmarks} & 22 个整程序推导定理、回调的终止条件、G1 与 G2 的发散实例。\\
+\code{ObservationTyping} & 计算结果 \code{image}，CoreLang 编码 \code{residual}，\code{image_bind}、\code{residual_exact}、\code{observable_exact}。\\
+\code{ObservationContexts} & 原有上下文的语义，\code{output_persistent_iff}、\code{separated_result_iff}、\code{separated_GNI_iff}、\code{gni_context_mix}。\\
+\code{CoreObservationVC} & 原生项的验证条件生成器 \code{infer}、\code{infer_exact}、\code{infer_NI}、\code{infer_separated_GNI}。\\
+\code{CallbackExecution} & 原生函数调用的有限调度，\code{step_at_exact}、\code{replay_exact}、\code{run_callback_exact}。\\
+\code{HigherOrderNI}、\code{FirstOrderNI} & H1--H7、H9、G1--G7、N1--N6 的结果上下文规格或其否定。转移对应包括 \code{iter_exact}、\code{H2_heap}、\code{H3_reference}、\code{H4_heap}、\code{H5_client}、\code{H6_heap}、\code{H7_schedule}、\code{G7_pointers}、\code{N1_heap}、\code{N2_while}、\code{N4_array}。\\
+\code{NativeCallbacks}、\code{NativeGenerators} & H4、H5 的直接函数调用，以及 G1、G2、G3、G7 的无界生成程序与观察保持证明。\\
+\code{ServiceTyping}、\code{SharedClosure} & 纯顺序调用的 \code{pure_sequence_results}。附加闭包例的 \code{single_call_all}、\code{two_reads}、\code{interaction_native}。\\
+\code{H8StatePassing} & 显式状态传递的开放项类型，回调契约的组合 \code{state_client_NI}，结果上下文 \code{H8_NI}，共享单元实例 \code{shared_cell_NI}，以及源回调对应定理 \code{state_client_exact}。\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+在仓库根目录使用 Rocq 9.0 和 stdpp。算法位于
+\path{ContextTyping/theories/}，逐项证明位于 \path{ContextTyping/examples/}。
+\begin{lstlisting}
+rocq makefile -f _CoqProject -o Makefile.synthesis
+make -j4 -f Makefile.synthesis \
+         ContextTyping/examples/SynthesisBenchmarks.vo \
+         ContextTyping/examples/NativeCallbacks.vo \
+         ContextTyping/examples/NativeGenerators.vo \
+         ContextTyping/examples/SharedClosure.vo \
+         ContextTyping/examples/H8StatePassing.vo \
+         ContextTyping/examples/ServiceTyping.vo
+\end{lstlisting}
+本次验证编译了 \path{_CoqProject} 中列出的全部 Rocq 文件，并以
+\code{rocqchk} 加上同一文件的全部 \code{-R} 映射，检查上述基准模块
+及 \code{ContextTyping.Soundness}。对 \code{infer_context_type_sound} 执行
+\code{Print Assumptions} 列出命题外延性与依赖函数外延性。
+
+检查入口的可靠性 \path{check_context_type_sound}、数值规则的 \path{check_exact_sound}
+和 N1 的 \path{N1_checks_public_result} 在全局上下文中闭合。
+\code{state_client_NI}、\code{synthesized_output_exact}、\code{pure_body_inferred}
+和 \code{infer_exact} 也具有这一性质。
+\code{H8_NI} 的结果世界解释使用命题外延性、依赖函数外延性、证明无关性、排中律
+及 \path{constructive_indefinite_description}。
+结果上下文等价使用仓库已有的外延性与证明无关性。
+排除发散项所有类型还使用 \path{constructive_indefinite_description} 和排中律。
+带状态的观察保持定理量化表中
+指定的单元、回调、链表和调度转移，公开观察见第~\ref{sec:bench}~节。
+\end{document}
