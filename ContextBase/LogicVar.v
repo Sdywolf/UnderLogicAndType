@@ -17,7 +17,7 @@ Proof.
     (λ v, match v with LVBound k => inl k | LVFree x => inr x end)
     (λ s, match s with inl k => LVBound k | inr x => LVFree x end) _).
   intros []; reflexivity.
-Qed.
+Defined.
 
 Notation lvset := (gset logic_var).
 

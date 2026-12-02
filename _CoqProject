@@ -142,8 +142,12 @@ ContextTyping/theories/ObservationTyping.v
 ContextTyping/theories/ObservationContexts.v
 ContextTyping/theories/CoreObservationVC.v
 ContextTyping/theories/CallbackExecution.v
+ContextTyping/theories/ContextLookup.v
+ContextTyping/theories/ContextSynthesis.v
+ContextTyping/theories/ProgramInference.v
 
 -R ContextTyping/examples ContextTypingExamples
 ContextTyping/examples/HypraSecureTyping.v
 ContextTyping/examples/HypraSecureVC.v
 ContextTyping/examples/SharedClosure.v
+ContextTyping/examples/ServiceTyping.v
