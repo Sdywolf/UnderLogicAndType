@@ -140,6 +140,8 @@ ContextTyping/theories/FiberResult.v
 ContextTyping/theories/LowContextType.v
 ContextTyping/theories/ObservationTyping.v
 ContextTyping/theories/ObservationContexts.v
+ContextTyping/theories/CoreObservationVC.v
+ContextTyping/theories/CallbackExecution.v
 
 -R ContextTyping/examples ContextTypingExamples
 ContextTyping/examples/HypraSecureTyping.v
