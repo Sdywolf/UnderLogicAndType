@@ -145,9 +145,14 @@ ContextTyping/theories/CallbackExecution.v
 ContextTyping/theories/ContextLookup.v
 ContextTyping/theories/ContextSynthesis.v
 ContextTyping/theories/ProgramInference.v
+ContextTyping/theories/SynthesisObservations.v
 
 -R ContextTyping/examples ContextTypingExamples
 ContextTyping/examples/HypraSecureTyping.v
 ContextTyping/examples/HypraSecureVC.v
+ContextTyping/examples/HigherOrderNI.v
+ContextTyping/examples/FirstOrderNI.v
 ContextTyping/examples/SharedClosure.v
+ContextTyping/examples/NativeGenerators.v
+ContextTyping/examples/NativeCallbacks.v
 ContextTyping/examples/ServiceTyping.v
