@@ -138,7 +138,10 @@ ContextTyping/theories/SoundnessPersist.v
 ContextTyping/theories/Soundness.v
 ContextTyping/theories/FiberResult.v
 ContextTyping/theories/LowContextType.v
+ContextTyping/theories/ObservationTyping.v
+ContextTyping/theories/ObservationContexts.v
 
 -R ContextTyping/examples ContextTypingExamples
 ContextTyping/examples/HypraSecureTyping.v
 ContextTyping/examples/HypraSecureVC.v
+ContextTyping/examples/SharedClosure.v
