@@ -1,0 +1,356 @@
+\documentclass[UTF8,a4paper,11pt,fontset=fandol]{ctexart}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools,stmaryrd}
+\usepackage{xcolor,hyperref,xurl,enumitem}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black}
+\setlength{\emergencystretch}{3em}
+\setlist{nosep,leftmargin=2em}
+\newcommand{\Den}[1]{\llbracket #1\rrbracket}
+\newcommand{\oty}[1]{\{\nu:\mathsf{int}\mid #1\}}
+\newcommand{\uty}[1]{[\nu:\mathsf{int}\mid #1]}
+\newcommand{\dotty}[2]{#1.\{#2\}}
+\newcommand{\FV}{\operatorname{FV}}
+\newcommand{\dom}{\operatorname{dom}}
+\newcommand{\Fib}{\operatorname{Fiber}}
+\newcommand{\Low}{\mathsf{Low}_{\mathsf{int}}}
+\newcommand{\NI}{\mathsf{NI}_{\mathsf{int}}}
+\newcommand{\Id}{\mathsf{id}}
+\newcommand{\True}{\mathsf{true}}
+\newcommand{\False}{\mathsf{false}}
+\newcommand{\If}[3]{\mathsf{if}\ #1\ \mathsf{then}\ #2\ \mathsf{else}\ #3}
+\newcommand{\rulepath}{\nolinkurl{/home/sdywolf/Project/UnderLogicAndType/ContextTyping/theories/Typing.v}}
+\newcommand{\mathnote}{\footnote{本文给出数学证明，该结论尚无对应的 Rocq 定理声明及机器检查证明。}}
+\newtheorem{lemma}{引理}[section]
+\newtheorem{theorem}[lemma]{定理}
+\title{条件表达式的 Noninterference 类型推导\\
+\large $\If{h>0}{l}{\Id\,l}$}
+\author{}
+\date{2026年10月22日}
+\begin{document}
+\maketitle
+
+\section{程序、类型与语义约定}
+
+令秘密参数为 $h$，公开参数为 $l$，并定义
+\begin{align*}
+ \Id&:=\lambda x:\mathsf{int}.x,\\
+ e&:=\If{h>0}{l}{\Id\,l},\\
+ F&:=\lambda h:\mathsf{int}.\lambda l:\mathsf{int}.e.
+\end{align*}
+$\Id$ 表示上述闭合 lambda 值的缩写。程序项采用 Context Types 论文的 Core Language
+及其条件表达式语法糖\cite{context}。整数与比较运算按论文层面的基础类型及运算签名解释。
+全部程序项满足基本类型检查和全定义条件，求值具有确定性。
+
+记
+\begin{align*}
+ O&:=\oty{\top},& U&:=\uty{\top},& S_l&:=\oty{\nu=l},\\
+ \Low&:=\Box O,& \NI(l)&:=\dotty{\{l\}}{\Low}.
+\end{align*}
+类型层面的 dot 采用以下解释\cite{types}：
+\[
+ \Den{\dotty{X}{\tau}}_\Sigma e
+ :=X\triangleright\bigl(\Den{\tau}_\Sigma e\bigr).
+\]
+观察变量属于 $\dom(\Sigma)$；新鲜结果变量 $\nu$ 避开观察集合。
+fiber 中的代入作用于整个 denotation，包括程序项、类型及 guard。
+所求函数类型为
+\begin{equation}\label{eq:target}
+ T_{\NI}:=h:O\to l:O\to\NI(l).
+\end{equation}
+
+capability 是非空、具有统一变量域的环境集合。$r\models\Den{\NI(l)}e$
+要求：对于每个实际出现的 $l=a$，该 fiber 中全部执行的返回值一致。
+结果值可以随公开输入 $a$ 变化。Over 类型 $S_l$ 则要求每个执行结果等于相应环境中的 $l$。
+
+本文使用论文 Figure 4 的 \textsc{T-Var}、\textsc{T-Lam}、\textsc{T-AppFun}、
+\textsc{T-AppOp}、\textsc{T-Let}、\textsc{T-Match}、\textsc{T-Sub} 和
+\textsc{T-CtxSub}，以及 Figure 5 的语义子类型关系。
+\footnote{Rocq 规则定义：\rulepath；\texttt{CT\_Var}、\texttt{CT\_Sub}、
+\texttt{CT\_CtxSub}、\texttt{CT\_Let}、\texttt{CT\_Lam}、\texttt{CT\_AppFun}、
+\texttt{CT\_AppOp}、\texttt{CT\_MatchBoth}。语义子类型与上下文关系分别为
+同一文件中的 \texttt{sub\_type\_under}、\texttt{ctx\_sub\_under}。}
+其中 \textsc{T-Sub} 的前提为
+\begin{equation}\label{eq:sem-sub}
+ \Gamma\vdash\tau_1<:\tau_2
+ \quad\Longleftrightarrow\quad
+ \forall t.\ \Den{\Gamma}\models
+ \bigl(\Den{\tau_1}t\Rightarrow\Den{\tau_2}t\bigr),
+\end{equation}
+并满足原有的良构、基本类型及 erasure 条件。本文中的 dot 目标按其上述语义解释。
+
+\section{变量与恒等函数的精确类型}
+
+\begin{lemma}[变量的自身等式类型]\label{lem:self}
+\[
+ x:O\vdash x:\oty{\nu=x}.
+\]
+\mathnote
+\end{lemma}
+\begin{proof}
+取新鲜变量 $z$，令
+\[
+ \Gamma_z:=z:O,\ x:\oty{\nu=z}.
+\]
+由 \textsc{T-Var} 及上下文扩充，$\Gamma_z\vdash x:\oty{\nu=z}$。
+上下文保证 $x=z$，因此语义子类型关系给出
+\[
+ \Gamma_z\vdash\oty{\nu=z}<:\oty{\nu=x}.
+\]
+使用 \textsc{T-Sub} 得到 $\Gamma_z\vdash x:\oty{\nu=x}$。
+
+对任何满足 $x:O$ 的 capability $r$，为每个环境增加绑定 $z=x$，得到 $r'$。
+$r'$ 满足 $\Gamma_z$，且 $r'|_{\{x\}}=r|_{\{x\}}$，从而
+\[
+ x:O\le_{\{x\}}\Gamma_z.
+\]
+程序项 $x$ 和目标类型 $\oty{\nu=x}$ 的自由变量均包含于 $\{x\}$。
+应用 \textsc{T-CtxSub} 即得结论。
+\end{proof}
+
+由引理~\ref{lem:self} 和 \textsc{T-Lam}，
+\begin{equation}\label{eq:id}
+ \frac{x:O\vdash x:\oty{\nu=x}}
+ {\varnothing\vdash\lambda x:\mathsf{int}.x:
+                  x:O\to\oty{\nu=x}}.
+\end{equation}
+当上下文 $\Gamma$ 含有 $l:O$ 时，投影到 $l$ 并应用 \textsc{T-CtxSub}，得到
+\[
+ \Gamma\vdash l:S_l,\qquad \Gamma\vdash l:O.
+\]
+将闭合函数式~\eqref{eq:id} 扩充到该上下文，再应用 \textsc{T-AppFun}：
+\begin{equation}\label{eq:id-app}
+ \frac{
+   \Gamma\vdash\Id:x:O\to\oty{\nu=x}
+   \qquad\Gamma\vdash l:O
+ }{\Gamma\vdash\Id\,l:S_l}.
+\end{equation}
+$x$ 选择为新鲜绑定变量；结果类型经过 $x\mapsto l$ 的代入得到 $S_l$。
+
+\section{比较运算与条件分支}
+
+\subsection{中间参数类型与正常形式}
+
+选择中间上下文
+\[
+ \Delta:=h:U,\ l:O.
+\]
+$U$ 要求 $h$ 的投影覆盖全部整数。因此正数秘密输入与非正数秘密输入均存在。
+将程序写成正常形式
+\[
+ e_{\mathrm{nf}}:=
+ \mathsf{let}\ c=(h>0)\ \mathsf{in}\
+ \If{c}{l}{\Id\,l}.
+\]
+定义比较运算的精确结果类型
+\[
+ B_h:=
+ \{\nu:\mathsf{bool}\mid\nu=(h>0)\}
+ \sqcap
+ [\nu:\mathsf{bool}\mid\nu=(h>0)].
+\]
+先将 $h$ 从 $U$ 转换到 $O$；此转换仅要求结果具有整数基本类型。
+运算规则 \textsc{T-AppOp} 随后给出
+\[
+ \Delta\vdash h>0:B_h.
+\]
+这里使用比较运算的精确签名，其返回值就是参数与零比较得到的布尔值。
+\textsc{T-Let} 的函数体上下文因此为
+\[
+ \Delta_c:=\Delta,\ c:B_h.
+\]
+
+\subsection{分支 capability 的构造}
+
+记
+\begin{align*}
+ H_+&:=\oty{\nu>0}\sqcap\uty{\nu>0},\\
+ H_-&:=\oty{\nu\le0}\sqcap\uty{\nu\le0},\\
+ C_{\True}&:=\{\nu:\mathsf{bool}\mid\nu=\True\}
+                \sqcap[\nu:\mathsf{bool}\mid\nu=\True],\\
+ C_{\False}&:=\{\nu:\mathsf{bool}\mid\nu=\False\}
+                \sqcap[\nu:\mathsf{bool}\mid\nu=\False],\\
+ \Gamma_+&:=h:H_+,\ l:O,\ c:C_{\True},\\
+ \Gamma_-&:=h:H_-,\ l:O,\ c:C_{\False}.
+\end{align*}
+
+\begin{lemma}[条件上下文的分解]\label{lem:split}
+\[
+ \Delta_c\le_{\{h,l,c\}}\Gamma_+\oplus\Gamma_-.
+\]
+\mathnote
+\end{lemma}
+\begin{proof}
+任取满足 $\Delta_c$ 的 capability $r$，令
+\[
+ r_+:=\{\sigma\in r\mid\sigma(h)>0\},\qquad
+ r_-:=\{\sigma\in r\mid\sigma(h)\le0\}.
+\]
+由于 $h:U$ 覆盖全部整数，$r_+$ 与 $r_-$ 均非空；它们分别覆盖全部正数与全部非正数。
+比较结果的精确类型 $B_h$ 保证 $r_+$ 中 $c=\True$，$r_-$ 中 $c=\False$。
+因此 $r_+\models\Den{\Gamma_+}$，$r_-\models\Den{\Gamma_-}$。
+同时 $r=r_+\cup r_-$，两个 capability 的变量域相同，故
+$r\models\Den{\Gamma_+\oplus\Gamma_-}$。
+上下文关系的见证可以选择 $r$ 本身，从而保持所要求的投影。
+\end{proof}
+
+\subsection{使用条件规则合并两个分支}
+
+由变量规则的派生形式及式~\eqref{eq:id-app}，
+\[
+ \Gamma_+\vdash l:S_l,\qquad
+ \Gamma_-\vdash\Id\,l:S_l.
+\]
+判别式在两个上下文中分别具有 $C_{\True}$、$C_{\False}$ 类型。
+因此 \textsc{T-Match} 的布尔实例给出
+\begin{equation}\label{eq:match}
+ \frac{
+   \Gamma_+\vdash c:C_{\True}\quad
+   \Gamma_-\vdash c:C_{\False}\quad
+   \Gamma_+\vdash l:S_l\quad
+   \Gamma_-\vdash\Id\,l:S_l
+ }{
+   \Gamma_+\oplus\Gamma_-\vdash
+   \If{c}{l}{\Id\,l}:S_l\oplus S_l
+ }.
+\end{equation}
+引理~\ref{lem:split} 保留了程序项和结果类型的全部自由变量；据此使用
+\textsc{T-CtxSub}，再使用 \textsc{T-Let}，得到
+\begin{equation}\label{eq:body-sum}
+ \Delta\vdash e_{\mathrm{nf}}:S_l\oplus S_l.
+\end{equation}
+两个求和分量均具有实际执行见证。分支之间允许出现不同的秘密输入及相同的公开输入。
+
+\section{从分支结果类型得到 NI}
+
+\begin{lemma}[共同等式结果类型的合并]\label{lem:sum}
+在包含公开变量 $l$ 的良构上下文中，
+\[
+ S_l\oplus S_l<:S_l.
+\]
+\mathnote
+\end{lemma}
+\begin{proof}
+任取满足左侧类型的全定义程序项 $t$。求和语义提供两个结果 capability，
+其合并保留完整的程序结果图。在每个分量中，Over qualifier $\nu=l$
+保证全部返回结果等于对应环境的公开输入。合并后每个返回结果仍然满足 $\nu=l$，
+因此满足右侧类型。即使某个公开输入仅出现在一个分量中，该等式依然成立。
+\end{proof}
+
+\begin{lemma}[公开输入等式类型蕴涵 NI]\label{lem:ni}
+\[
+ S_l<:\NI(l).
+\]
+\mathnote
+\end{lemma}
+\begin{proof}
+任取满足 $S_l$ 的全定义程序项 $t$，以及输入 capability 中实际出现的公开输入 $l=a$。
+在这个 fiber 中，每次执行的返回值均为 $a$，所以完整结果投影为 singleton $\{a\}$。
+该结果满足 $\Low=\Box O$。对每个实际出现的 $a$ 应用相同论证，得到
+\[
+ \{l\}\triangleright\Den{\Low}t,
+\]
+即 $\Den{\dotty{\{l\}}{\Low}}t$。求值图、全定义 guard 和整数基本类型条件由
+原类型解释及其在输入 fiber 上的限制共同保证。
+\end{proof}
+
+从式~\eqref{eq:body-sum} 出发，分别应用上述语义子类型关系和 \textsc{T-Sub}，得到
+\begin{align}
+ \Delta&\vdash e_{\mathrm{nf}}:S_l,\label{eq:body-exact}\\
+ \Delta&\vdash e_{\mathrm{nf}}:\NI(l).\label{eq:body-ni}
+\end{align}
+在公开输入相同的两个分支执行之间，结果相等的证明义务化简为 $l=l$。
+该论证允许秘密条件在两次执行中取不同真值。
+
+\section{任意整数参数上的函数类型}
+
+\subsection{函数引入}
+
+对式~\eqref{eq:body-exact} 连续应用两次 \textsc{T-Lam}，得到
+\begin{equation}\label{eq:function-under}
+ \frac{
+   \dfrac{h:U,\ l:O\vdash e_{\mathrm{nf}}:S_l}
+   {h:U\vdash\lambda l:\mathsf{int}.e_{\mathrm{nf}}:l:O\to S_l}
+ }{
+   \varnothing\vdash
+   \lambda h:\mathsf{int}.\lambda l:\mathsf{int}.e_{\mathrm{nf}}
+   :h:U\to l:O\to S_l
+ }.
+\end{equation}
+记右侧中间函数类型为 $T_U:=h:U\to l:O\to S_l$。
+
+\begin{lemma}[中间函数规格到目标规格]\label{lem:lift}
+对闭合、全定义且具有确定性求值的整数函数，
+\[
+ \varnothing\vdash T_U<:T_{\NI}.
+\]
+\mathnote
+\end{lemma}
+\begin{proof}
+任取满足 $T_U$ 的闭合函数程序项，记其函数值为 $f$。
+固定任意公开整数 $a$，选取输入 capability
+\[
+ r_a:=\{[h\mapsto n,\ l\mapsto a]\mid n\in\mathbb Z\}.
+\]
+它的 $h$ 投影覆盖全部整数，满足 $U$；$l$ 恒为 $a$，满足 $O$。
+普通函数箭头允许这样的参数 capability 扩展。
+$T_U$ 的返回类型 $S_l$ 因此给出
+\[
+ \forall n\in\mathbb Z.\quad f\,n\,a\hookrightarrow^*a.
+\]
+由于 $a$ 任意，$f$ 在任意整数参数环境下都返回对应的公开输入。
+对于任意满足目标参数类型的 capability，在固定 $l=a$ 的 fiber 中，
+全部返回结果均为 $a$，因此满足 $\NI(l)$。
+这建立了语义子类型定义对任意闭合程序项要求的蕴涵。
+\end{proof}
+
+\begin{theorem}[条件表达式的 NI 函数类型]
+\[
+ \boxed{
+ \varnothing\vdash
+ \lambda h:\mathsf{int}.\lambda l:\mathsf{int}.
+   \If{h>0}{l}{\Id\,l}
+ :h:O\to l:O\to\NI(l).
+ }
+\]
+\mathnote
+\end{theorem}
+\begin{proof}
+式~\eqref{eq:function-under} 给出正常形式程序的 $T_U$ 类型。
+由引理~\ref{lem:lift} 和 \textsc{T-Sub}，得到 $T_{\NI}$ 类型。
+将条件表达式的正常形式恢复为语法糖记法，即得所示判断。
+\end{proof}
+
+\section{证明义务与形式化范围}
+
+各个语义前提在推导中具有明确的用途：
+\begin{enumerate}
+ \item 变量自身等式类型的上下文关系：复制变量取值到新鲜辅助绑定，并保持目标变量投影。
+ \item 比较运算签名：返回值准确记录 $h>0$ 的真值。
+ \item 分支上下文关系：按秘密条件分解 capability，并证明两个分量非空。
+ \item 结果子类型关系：合并后保留 $\nu=l$，固定 $l$ 后全部结果一致。
+ \item 函数子类型关系：通过覆盖全部秘密整数的输入 capability，建立任意参数下的结果保证。
+\end{enumerate}
+中间参数 $h:U$ 为分支求和提供 coverage；最终规格中的秘密参数类型为 $O$。
+函数子类型证明使用 $T_U$ 的完整规格，因而需要显式证明引理~\ref{lem:lift}。
+
+本文给出论文规则与类型层面 dot 语义下的数学推导。
+现有 Rocq 开发定义了所使用的原生类型规则及语义关系；
+原生 Core Language 的基本类型目前包含 unit、bool、nat，类型语法尚未包含类型层面 dot。
+整数比较的完整编码、dot 类型集成及本文各引理的 Rocq 证明尚待实现。
+\footnote{基础类型定义位于
+\nolinkurl{/home/sdywolf/Project/UnderLogicAndType/CoreLang/theories/Syntax.v}；
+原生类型解释位于
+\nolinkurl{/home/sdywolf/Project/UnderLogicAndType/Denotation/theories/TypeDenote.v}。
+结果类型原型位于
+\nolinkurl{/home/sdywolf/Project/UnderLogicAndType/ContextTyping/theories/FiberResult.v}，
+其中 \texttt{RTObserve} 表示类型层面 dot 对应的结果 fiber 包装。}
+
+\begin{thebibliography}{9}
+\bibitem{context}
+\emph{Context Types: Bunched Modalities for Unifying Safety and Reachability}.
+Figure 4：声明式类型规则；Figure 5：语义子类型关系；Section 5：persistence 与结果优先解释。
+\bibitem{types}
+\emph{利用 dot 与 fiber 表达 Noninterference 的类型：类型定义、Denotational 语义与 Hypra 例子}.
+\nolinkurl{/home/sdywolf/Project/UnderLogicAndType/notes/noninterference-type-review.tex}。
+\end{thebibliography}
+\end{document}
