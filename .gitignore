@@ -64,6 +64,10 @@ time-of-build-pretty.log
 *.vrb
 *.xdv
 _minted-*
+notes/.id-conditional-ni-build/
+notes/.fiber-refinement-build/
+notes/.ni-gni-research/
+notes/fiber_refinement/__pycache__/
 
 # Editor and operating-system files
 *~
