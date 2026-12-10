@@ -172,8 +172,8 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 2 (G6, N4) |
-| Negative programs with validated counterexamples | 5 | 2 (N3, H7) |
+| Positive NI/GNI programs | 17 | 3 (G4, G6, N4) |
+| Negative programs with validated counterexamples | 5 | 3 (G5, H7, N3) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
 `check_security_type CompletedExecutions environment program target`.
@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining 18 full targets have no direct checker verdict.
+correspondence. The remaining 16 full targets have no direct checker verdict.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -248,6 +248,34 @@ product are closed under the global context. The completed refutation
 uses inherited proof irrelevance and functional and propositional
 extensionality. This result concerns the parent's public read.
 
+G4 and G5 both check the complete curried type
+`CTArrow number (CTWand number (CTResultSep {#1} number))`.
+`CompletedApplication.application_certificate` opens each binder at a fresh
+column. It checks the lambda, the actual application and the opened body.
+Their observations coincide for every store in every admissible argument
+world, including unrelated columns. Ordinary arguments extend the comma
+context and separating arguments extend the star context. Opening the
+codomain uses the native indexed substitution. The equality decision on
+logic-variable names now computes on bound and free names.
+
+G4 (`FlipBit`) computes the signed comparison on the original two
+arguments, sets the bit and nondeterministically flips or keeps it. Both
+inputs remain symbolic. Branch coverage reconstructs both 0 and 1 at every
+completing input. Completed checking returned Verified (0.029 s). Total
+checking returned Unknown (0.006 s). No annotations or SMT calls are used.
+G5 (`CoinAddition`) executes either signed addition or the unchanged public
+input. The candidate secrets are 0 and 1 at public 0. Two supplied coin
+choices guide replay. The checker independently excludes observation 1
+under secret 0. `ProbeInputs.split_single_variation` establishes the
+Cartesian product of the two argument projections, validating this witness
+under the separating arrow. Completed and total modes returned Refuted
+(0.028 s and 0.085 s). Both examples have separate correspondence theorems
+for all signed arguments. Integer order and addition execute using the
+existing fixed point and unary primitives; `NatIteration.iterate_correct`,
+`IntegerOperations.less_integer_run` and `add_integer_run` prove the
+operations for unbounded inputs. The benchmark timings include elaboration,
+proof and closing the status assertions in one Rocq 9.1.1 run.
+
 The native Dot proof now transports store-substituted inner denotations
 through nondeterministic lets. The checker instantiates dependent Dot
 keys at calls and introduces empty-key Dot. The general NI introduction
@@ -278,7 +306,7 @@ two completed reductions and different observations. The wrong-key Webstore
 regression exercises this check, and an out-of-scope key yields Unknown.
 Neither regression is an additional benchmark. Higher-order effect annotations, constructive GNI
 witness search, proof reconstruction for quantified verification
-conditions, and the other three negative benchmarks remain open.
+conditions, and the other two negative benchmarks remain open.
 
 For G6, both `Print Assumptions P4GNI.program_derivation` and
 `Print Assumptions P4GNI.open_input_observations` report that the

@@ -1,4 +1,4 @@
-From ContextTyping Require Import NumericInputWorld.
+From ContextTyping Require Import NumericInputWorld ProbeInputs.
 From CoreLang Require Import BranchSteps InstantiationProps.
 From Denotation Require Import Notation Context ResultSeparation.
 From ContextAlgebra Require Import ResultSeparation.
@@ -72,8 +72,15 @@ Qed.
 Record schedule_hint := { varied_input : atom; missing_code : nat; reaching_code : nat;
   missing_schedule : list bool; reaching_schedule : list bool }.
 
+Definition hint_on_key X a b left right : option schedule_hint :=
+  match elements (lvars_fv X) with
+  | [x] => Some {| varied_input := x; missing_code := a; reaching_code := b;
+                    missing_schedule := left; reaching_schedule := right |}
+  | _ => None
+  end.
+
 Definition validate_missing (fuel : nat) Γ e X (hint : schedule_hint) :
-  numeric_context Γ -> basic_ctx ∅ Γ -> lc_tm e -> option (separation_witness Γ e X).
+  probe_context Γ -> basic_ctx ∅ Γ -> lc_tm e -> option (separation_witness Γ e X).
 Proof.
   intros flat wf He. destruct hint as [x a b left right].
   set (D := ctx_dom Γ). destruct (decide (x ∈ D)) as [Hx|]; [|exact None].
@@ -88,8 +95,10 @@ Proof.
   pose (m := paired_world s t (eq_trans Ds (eq_sym Dt))).
   apply Some. refine {| separation_world := m; missing_at := s; reached_at := t;
     original_observation := u; unmatched_observation := v |}.
-  - apply numeric_rows_admit; [exact flat| |now rewrite dom_empty_L|].
+  - apply (probe_context_admits Γ flat ∅ m x); [| |now rewrite dom_empty_L|].
     + intros r [-> | ->]; apply varied_numeric.
+    + intros p q [-> | ->] [-> | ->] y Hne; try reflexivity;
+        unfold s,t,varied_row; rewrite !lookup_insert_ne by congruence; reflexivity.
     + change (D ⊆ dom s). rewrite Ds. reflexivity.
   - left; reflexivity.
   - right; reflexivity.

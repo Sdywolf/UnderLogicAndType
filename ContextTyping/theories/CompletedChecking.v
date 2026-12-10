@@ -1,5 +1,5 @@
 From ContextTyping Require Export ProgramInference.
-From ContextTyping Require Import BranchCoverage SymbolicResults PublicResultTyping NumericInputWorld AgreementWitness SeparationWitness.
+From ContextTyping Require Import BranchCoverage SymbolicResults PublicResultTyping NumericInputWorld ProbeInputs AgreementWitness SeparationWitness CompletedApplication.
 From Denotation Require Import Notation ResultSeparation TypeEquivTermBase Context.
 From ContextAlgebra Require Import ResultSeparation.
 From CoreLang Require Import BasicTypingProps ErasedInference.
@@ -126,23 +126,50 @@ Proof.
 Qed.
 
 Inductive checking_mode := TotalCorrectness | CompletedExecutions.
-Inductive checked_judgment Γ e : checking_mode -> context_ty -> Prop :=
-| CheckedTotal T : has_context_type concrete_Φ ∅ Γ e T ->
+Inductive checked_judgment : ctx -> tm -> checking_mode -> context_ty -> Prop :=
+| CheckedTotal Γ e T : has_context_type concrete_Φ ∅ Γ e T ->
     checked_judgment Γ e TotalCorrectness T
-| CheckedCompletedNat X : completed_nat_separation Γ e X ->
+| CheckedCompletedNat Γ e X : completed_nat_separation Γ e X ->
     checked_judgment Γ e CompletedExecutions (CTResultSep X (CTOver TNat qual_top))
-| CheckedCompletedLow X : completed_nat_agreement Γ e X ->
-    checked_judgment Γ e CompletedExecutions (CTDot X (CTPersist (CTOver TNat qual_top))).
+| CheckedCompletedLow Γ e X : completed_nat_agreement Γ e X ->
+    checked_judgment Γ e CompletedExecutions (CTDot X (CTPersist (CTOver TNat qual_top)))
+| CheckedCompletedFunction kind Γ A B body :
+    application_certificate kind Γ A B body ->
+    let x := argument_name Γ A B body in
+    checked_judgment (argument_context kind Γ x A) (open_tm 0 (vfvar x) body) CompletedExecutions (cty_open 0 x B) ->
+    checked_judgment Γ (tret (vlam (erase_ty A) body)) CompletedExecutions (function_target kind A B).
 
 Inductive verification_status := Verified | Refuted | Unknown.
 
 (** Refutation carries replayable operational data, including the admissible
     world. Unsupported target shapes have no counterexample constructor. *)
-Inductive security_counterexample Γ e : context_ty -> Type :=
-| CounterexampleNI X : agreement_witness Γ e X ->
+Inductive security_counterexample : ctx -> tm -> context_ty -> Type :=
+| CounterexampleNI Γ e X : agreement_witness Γ e X ->
     security_counterexample Γ e (CTDot X (CTPersist (CTOver TNat qual_top)))
-| CounterexampleGNI X : separation_witness Γ e X ->
-    security_counterexample Γ e (CTResultSep X (CTOver TNat qual_top)).
+| CounterexampleGNI Γ e X : separation_witness Γ e X ->
+    security_counterexample Γ e (CTResultSep X (CTOver TNat qual_top))
+| CounterexampleCall kind Γ A B body :
+    application_certificate kind Γ A B body ->
+    let x := argument_name Γ A B body in
+    security_counterexample (argument_context kind Γ x A) (open_tm 0 (vfvar x) body) (cty_open 0 x B) ->
+    security_counterexample Γ (tret (vlam (erase_ty A) body)) (function_target kind A B).
+
+(** Applications preserve the underlying input rows and observations. The
+    dependent certificate retains the proof of exclusion for GNI. *)
+Record observed_pair := {
+  first_input : gmap atom value; second_input : gmap atom value;
+  first_result : value; second_result : value
+}.
+Fixpoint counterexample_rows Γ e T (W : security_counterexample Γ e T) : observed_pair :=
+  match W with
+  | CounterexampleNI _ _ _ w =>
+    {| first_input := witness_left _ _ _ w; second_input := witness_right _ _ _ w;
+       first_result := left_observation _ _ _ w; second_result := right_observation _ _ _ w |}
+  | CounterexampleGNI _ _ _ w =>
+    {| first_input := missing_at _ _ _ w; second_input := reached_at _ _ _ w;
+       first_result := original_observation _ _ _ w; second_result := unmatched_observation _ _ _ w |}
+  | CounterexampleCall _ _ _ _ _ _ nested => counterexample_rows _ _ _ nested
+  end.
 
 Class ModeChecking (mode : checking_mode) (Γ : ctx) (e : tm) (T : context_ty) := {
   check_mode_status : verification_status;
@@ -168,14 +195,20 @@ Class NumericInputs (Γ : ctx) := { numeric_inputs : option (numeric_context Γ)
   (refine {| numeric_inputs := Some _ |}; solve [repeat constructor]) : typeclass_instances.
 #[export] Instance other_inputs Γ : NumericInputs Γ | 100 := {| numeric_inputs := None |}.
 
+Class ProbeInputs (Γ : ctx) := { probe_inputs : option (probe_context Γ) }.
+#[export] Hint Extern 1 (ProbeInputs ?Γ) =>
+  (refine {| probe_inputs := Some _ |};
+    solve [repeat first [solve [apply ProbeOrdinary; repeat constructor] | apply ProbeComma | apply ProbeStar]]) : typeclass_instances.
+#[export] Instance no_probe_inputs Γ : ProbeInputs Γ | 100 := {| probe_inputs := None |}.
+
 Class SeparationHint (Γ : ctx) (e : tm) (X : lvset) := { schedule_candidate : option schedule_hint }.
 #[export] Instance no_separation_hint Γ e X : SeparationHint Γ e X | 100 := {| schedule_candidate := None |}.
 
 Definition find_separation_witness (fuel : nat) Γ e X `{ErasedCheck Γ e (TBase TNat)}
-    `{NumericInputs Γ} `{SeparationHint Γ e X} : option (separation_witness Γ e X).
+    `{ProbeInputs Γ} `{SeparationHint Γ e X} : option (separation_witness Γ e X).
 Proof.
   destruct schedule_candidate as [hint|]; [|exact None].
-  destruct numeric_inputs as [flat|]; [|exact None].
+  destruct probe_inputs as [flat|]; [|exact None].
   destruct (context_wf_dec ∅ Γ) as [wf|]; [|exact None].
   destruct (type_wf_dec 0 (dom (erase_ctx Γ)) (CTResultSep X (CTOver TNat qual_top))); [|exact None].
   destruct (@erased_ok Γ e (TBase TNat) H) eqn:Et; [|exact None].
@@ -200,7 +233,7 @@ Defined.
    end) : typeclass_instances.
 
 #[export] Instance completed_mode_check Γ e X `{ErasedCheck Γ e (TBase TNat)}
-    `{NumericInputs Γ} `{SeparationHint Γ e X} :
+    `{ProbeInputs Γ} `{SeparationHint Γ e X} :
   ModeChecking CompletedExecutions Γ e (CTResultSep X (CTOver TNat qual_top)).
 Proof.
   destruct (check_completed_nat Γ e X) eqn:E.
@@ -239,6 +272,35 @@ Proof.
              check_mode_counterexample := fun _ => CounterexampleNI Γ e X W |}.
 Defined.
 
+(** Expose the outer constructor after a dependent codomain is opened.
+    The final conversion still checks the complete target refinement. *)
+#[export] Hint Extern 2 (ModeChecking CompletedExecutions ?G ?e ?T) =>
+  (lazymatch eval hnf in T with
+   | CTResultSep ?X _ => exact (completed_mode_check G e X)
+   | CTDot ?X _ => exact (completed_public_check G e X)
+   end) : typeclass_instances.
+
+Definition check_function kind Γ A B body
+    (child : let x := argument_name Γ A B body in
+      ModeChecking CompletedExecutions (argument_context kind Γ x A) (open_tm 0 (vfvar x) body) (cty_open 0 x B)) :
+    ModeChecking CompletedExecutions Γ (tret (vlam (erase_ty A) body)) (function_target kind A B).
+Proof.
+  destruct (certificate_application kind Γ A B body) as [cert|]; [|apply unknown_answer].
+  destruct child as [status yes no]. destruct status.
+  - apply verified_answer. eapply CheckedCompletedFunction; [exact cert|exact (yes eq_refl)].
+  - refine {| check_mode_status := Refuted; check_mode_evidence := fun E => ltac:(discriminate);
+      check_mode_counterexample := fun _ => CounterexampleCall kind Γ A B body cert (no eq_refl) |}.
+  - apply unknown_answer.
+Defined.
+
+#[export] Hint Extern 2 (ModeChecking CompletedExecutions ?G ?e ?T) =>
+  (lazymatch eval hnf in e with
+   | tret ?v => lazymatch eval hnf in v with
+     | vlam ?S ?body => lazymatch eval hnf in T with
+       | CTArrow ?A ?B => apply (check_function ordinary_argument G A B body); typeclasses eauto
+       | CTWand ?A ?B => apply (check_function independent_argument G A B body); typeclasses eauto
+       end end end) : typeclass_instances.
+
 #[export] Instance unsupported_completed_target Γ e T : ModeChecking CompletedExecutions Γ e T | 100 :=
   unknown_answer _ _ _ _.
 Definition check_security_type mode Γ e T `{ModeChecking mode Γ e T} := check_mode_status.
@@ -249,13 +311,25 @@ Definition check_security_type_refutation mode Γ e T `{ModeChecking mode Γ e T
   check_security_type mode Γ e T = Refuted -> security_counterexample Γ e T :=
   check_mode_counterexample.
 
+(** A counterexample inside an actual application also contradicts the
+    security obligation of a total function. No termination counterexample
+    is manufactured when application checking is inconclusive. *)
+Definition total_from_completed_counterexample Γ e T `{ModeChecking CompletedExecutions Γ e T}
+    (bad : check_security_type CompletedExecutions Γ e T = Refuted) : ModeChecking TotalCorrectness Γ e T :=
+  {| check_mode_status := Refuted; check_mode_evidence := fun E => ltac:(discriminate);
+     check_mode_counterexample := fun _ => check_security_type_refutation _ _ _ _ bad |}.
+
+#[export] Hint Extern 2 (ModeChecking TotalCorrectness ?G ?e ?T) =>
+  (lazymatch eval hnf in T with CTArrow _ _ => idtac | CTWand _ _ => idtac end;
+   apply (total_from_completed_counterexample G e T); vm_compute; reflexivity) : typeclass_instances.
+
 Theorem refuted_agreement_is_false Γ e X
     `{ModeChecking CompletedExecutions Γ e (CTDot X (CTPersist (CTOver TNat qual_top)))} :
   check_security_type CompletedExecutions Γ e (CTDot X (CTPersist (CTOver TNat qual_top))) = Refuted ->
   ~ completed_nat_agreement Γ e X.
 Proof.
   intro E. pose proof (check_security_type_refutation _ _ _ _ E) as C.
-  inversion C; subst. eapply agreement_witness_sound; eassumption.
+  inversion C; subst; try (destruct kind; discriminate). eapply agreement_witness_sound; eassumption.
 Qed.
 
 Theorem refuted_separation_is_false Γ e X
@@ -264,7 +338,7 @@ Theorem refuted_separation_is_false Γ e X
   ~ completed_nat_separation Γ e X.
 Proof.
   intros E [_ all_worlds]. pose proof (check_security_type_refutation _ _ _ _ E) as C.
-  inversion C; subst. match goal with W : separation_witness _ _ _ |- _ =>
+  inversion C; subst; try (destruct kind; discriminate). match goal with W : separation_witness _ _ _ |- _ =>
     destruct (separation_witness_sound _ _ _ W) as [m [Hctx bad]]; exact (bad (proj1 (all_worlds m Hctx)))
   end.
 Qed.

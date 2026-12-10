@@ -72,6 +72,8 @@ CoreLang/theories/SmallStep.v
 CoreLang/theories/OperationalResults.v
 CoreLang/theories/OperationalProps.v
 CoreLang/theories/BranchSteps.v
+CoreLang/theories/NatIteration.v
+CoreLang/theories/IntegerOperations.v
 CoreLang/theories/StrongNormalization.v
 CoreLang/theories/Sugar.v
 
@@ -161,11 +163,13 @@ ContextTyping/theories/SymbolicResults.v
 ContextTyping/theories/PublicResultTyping.v
 ContextTyping/theories/NumericInputWorld.v
 ContextTyping/theories/AgreementWitness.v
+ContextTyping/theories/ProbeInputs.v
 ContextTyping/theories/SeparationWitness.v
 ContextTyping/theories/UniformReturns.v
 ContextTyping/theories/DotTyping.v
 ContextTyping/theories/ResultSeparationTyping.v
 ContextTyping/theories/ProgramInference.v
+ContextTyping/theories/CompletedApplication.v
 ContextTyping/theories/CompletedChecking.v
 ContextTyping/theories/SynthesisObservations.v
 
@@ -181,6 +185,8 @@ ContextTyping/examples/P4GNI.v
 ContextTyping/examples/Webstore.v
 ContextTyping/examples/RedShift.v
 ContextTyping/examples/ReentrantSchedule.v
+ContextTyping/examples/FlipBit.v
+ContextTyping/examples/CoinAddition.v
 ContextTyping/examples/NativeCallbacks.v
 ContextTyping/examples/DependentApplication.v
 ContextTyping/examples/ServiceTyping.v
