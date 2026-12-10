@@ -172,7 +172,7 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 3 (G4, G6, N4) |
+| Positive NI/GNI programs | 17 | 4 (G4, G6, N1, N4) |
 | Negative programs with validated counterexamples | 5 | 3 (G5, H7, N3) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
