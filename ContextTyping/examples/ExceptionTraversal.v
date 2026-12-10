@@ -50,9 +50,7 @@ Definition tag (e : option nat) := match e with None => 0 | Some n => S n end.
 Definition inject_tag a b : tag a = tag b -> a = b.
 Proof. destruct a,b; cbn; congruence. Qed.
 Definition projection k := vlam reader (tapp (vbvar 0) (vnat k)).
-Definition pack := vlam TNat (tret (vlam reader (tret (vlam TNat
-  (tlete (tprim op_eq0 (vbvar 0)) (tmatch (vbvar 0) (tret (vbvar 3))
-    (tlete (tprim op_minus1 (vbvar 1)) (tapp (vbvar 3) (vbvar 0))))))))).
+Definition pack := prepend_reader.
 Definition observed_field n := match n with 0 => 0 | 1 => 1 | _ => 3 end.
 Section States.
 Context {X S : Type} `{Countable X} `{Countable S}.

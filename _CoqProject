@@ -209,3 +209,6 @@ ContextTyping/theories/IterationContracts.v
 CoreLang/theories/IndexedList.v
 ContextTyping/examples/PrivateLength.v
 ContextTyping/examples/ExceptionTraversal.v
+CoreLang/theories/RegisterIteration.v
+ContextTyping/theories/RegisterChecking.v
+ContextTyping/examples/CounterInvariant.v

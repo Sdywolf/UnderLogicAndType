@@ -64,3 +64,7 @@ Proof.
     rewrite (proj2 (advance_exact _ _ _ edge (LC_app _ _ (list_reader_lc []) (LC_const _))) w).
     apply ret_runs_to, LC_const.
 Qed.
+
+Definition prepend_reader := vlam TNat (tret (vlam (TArrow TNat TNat) (tret (vlam TNat
+  (tlete (tprim op_eq0 (vbvar 0)) (tmatch (vbvar 0) (tret (vbvar 3))
+    (tlete (tprim op_minus1 (vbvar 1)) (tapp (vbvar 3) (vbvar 0))))))))).

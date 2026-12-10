@@ -172,7 +172,7 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 13 (H1, H3, H4, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, N1, N4) |
+| Positive NI/GNI programs | 17 | 14 (H1, H3, H4, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, N1, N2, N4) |
 | Negative programs with validated counterexamples | 5 | 4 (G2, G5, H7, N3) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining five full targets have no direct checker verdict.
+correspondence. The remaining four full targets have no direct checker verdict.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -572,3 +572,37 @@ Unknown in less than 0.001 s at the displayed precision. No solver call
 or exact callback summary was needed for typing. The generic inference
 and let composition, H1 verdict, callback introduction, source
 correspondence and field equivalence are closed under the global context.
+
+### Register-loop invariant and the RedSoundRSE counter
+
+`RegisterIteration` compiles register reads, a captured input, signed
+arithmetic and conditional updates to ordinary CoreLang functions.
+An iteration evaluates each field against the incoming state and builds
+a new indexed record. Its final field selector is a symbolic input.
+`loop_run` relates every completed scalar read to iteration of the
+corresponding register transition, for arbitrary iteration counts,
+expressions and signed inputs.
+
+The `RegisterBounds` annotation gives the accumulator shape and optional
+lower bounds. The checker validates initialization, preservation, and
+equality of every next register across arbitrary captures from the same
+invariant state. Rocq's arithmetic tactic reconstructs these verification
+conditions. `register_induction` extends them to any number of iterations.
+`check_register_agreement` proves the native completed Dot/Persist judgment.
+
+N2 checks 100 iterations starting at (0,2,100). On an active iteration
+the program increments the index by two and x by one. The write of the
+secret to w is conditional on x being at most zero. When the outer test
+fails, all fields stutter. The only arithmetic annotation is x ≥ 1.
+The Dot key is the symbolic field address. `while_observations` verifies
+the actual source while loop in both directions, and `all_components`
+shows that agreement of every field read is equality of all three public
+fields. No outcome or trace was supplied to the checker.
+
+In Rocq 9.1.1, typeclass elaboration for the completed check took 0.019 s,
+and its verdict tactic took 0.001 s. Total mode returned Unknown (0.003 s
+elaboration, less than 0.001 s for the tactic). Claiming x ≥ 100 for a
+seed with x = 99 returned Unknown (0.008 s and 0.046 s respectively).
+The operational loop theorem, invariant induction, checker verdict and
+source correspondence are closed under the global context. The world
+typing proof uses inherited proof irrelevance.
