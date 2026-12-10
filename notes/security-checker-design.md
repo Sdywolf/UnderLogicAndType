@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining 16 full targets have no direct checker verdict.
+correspondence. The remaining 15 full targets have no direct checker verdict.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -324,6 +324,34 @@ worlds with extra columns. The public-result rule splits the symbolic paths,
 uses only the declared public equalities, and reconstructs arithmetic
 implications with Rocq's linear integer arithmetic tactic.
 
-`HypraInteger.dot_result` checks the original open N1 let and both guards
-against native Dot/Persist. The case remains outside the classified total
-until its Low-to-Low and exact-refinement targets have also been checked.
+The same N1 CoreLang program checks against Dot/Persist, persistent output
+with a persistent low input, and the native Over refinement with output
+equal to twice the low input. The paired-run VC uses independent secret
+inputs. The Low-to-Low rule extracts agreement from the singleton
+projection of a persistent input in the denotation of its context. The
+refinement rule constructs a qualifier row containing the actual low input
+and output. Each of these three derivations takes arbitrary signed inputs
+and needs no annotations. A proposed triple-low refinement returns Unknown.
+The independent `source_observations` theorem equates program observations
+with the original source computation in every admissible world.
+
+The insecure prefix `first` is checked separately. An optional pair of
+integer input rows proposes low 1 at both inputs and high 0 or 1. The
+checker constructs an admissible numeric world, checks the two input
+domains and public agreement, and reconstructs completions with results 1
+and 2. This refutes the prefix without changing the result for N1.
+
+| N1 check | Completed status | Rocq 9.1.1 time |
+| --- | --- | ---: |
+| Dot/Persist | Verified | 0.030 s |
+| Low-to-Low | Verified | 0.083 s |
+| Output equals twice low | Verified | 0.020 s |
+| Output equals three times low | Unknown | 0.011 s |
+| Leaking prefix | Refuted | 0.066 s |
+
+Total mode returns Unknown for the full Dot target (0.003 s). The
+operational integer expression theorem is closed under the global context.
+The Low-to-Low derivation uses the existing classical choice and
+extensionality dependencies of the persistent-context projection theorem.
+The complete suite now has four verified positives (G4, G6, N1, N4)
+and three validated negatives (G5, H7, N3). Fifteen cases remain open.

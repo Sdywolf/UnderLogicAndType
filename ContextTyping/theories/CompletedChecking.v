@@ -126,6 +126,26 @@ Proof.
 Qed.
 
 Inductive checking_mode := TotalCorrectness | CompletedExecutions.
+(** A base refinement is tested on its declared columns in the extended
+    input/output row. A persistent scalar has the same observed value at
+    every completing store in its world. Neither judgment asserts that a
+    store has a completed run. *)
+Definition result_row_agrees (q : type_qualifier) (row : LStoreOn (V := value) (qual_vars q))
+    (s : StoreT) (v : value) := forall k, k ∈ qual_vars q ->
+    (lso_store row : gmap logic_var value) !! k =
+      match k with LVBound 0 => Some v | LVFree x => s !! x | _ => None end.
+Definition completed_nat_over Γ e q :=
+  context_typing_wf ∅ Γ e (CTOver TNat q) /\
+  forall (m : WfWorldT), m ⊨ ctx_denote_under ∅ Γ -> forall s v,
+    (m : WorldT) s -> tm_eval_in_store s e v ->
+    (exists n, v = vconst (cnat n)) /\
+    exists row, result_row_agrees q row s v /\ qual_prop q row.
+Definition completed_nat_persistent Γ e :=
+  context_typing_wf ∅ Γ e (CTPersist (CTOver TNat qual_top)) /\
+  forall (m : WfWorldT), m ⊨ ctx_denote_under ∅ Γ ->
+    (forall s v, (m : WorldT) s -> tm_eval_in_store s e v -> exists n, v = vconst (cnat n)) /\
+    forall s t u v, (m : WorldT) s -> (m : WorldT) t ->
+      tm_eval_in_store s e u -> tm_eval_in_store t e v -> u = v.
 Inductive checked_judgment : ctx -> tm -> checking_mode -> context_ty -> Prop :=
 | CheckedTotal Γ e T : has_context_type concrete_Φ ∅ Γ e T ->
     checked_judgment Γ e TotalCorrectness T
@@ -133,6 +153,10 @@ Inductive checked_judgment : ctx -> tm -> checking_mode -> context_ty -> Prop :=
     checked_judgment Γ e CompletedExecutions (CTResultSep X (CTOver TNat qual_top))
 | CheckedCompletedLow Γ e X : completed_nat_agreement Γ e X ->
     checked_judgment Γ e CompletedExecutions (CTDot X (CTPersist (CTOver TNat qual_top)))
+| CheckedCompletedOver Γ e q : completed_nat_over Γ e q ->
+    checked_judgment Γ e CompletedExecutions (CTOver TNat q)
+| CheckedCompletedPersist Γ e : completed_nat_persistent Γ e ->
+    checked_judgment Γ e CompletedExecutions (CTPersist (CTOver TNat qual_top))
 | CheckedCompletedFunction kind Γ A B body :
     application_certificate kind Γ A B body ->
     let x := argument_name Γ A B body in
