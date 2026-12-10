@@ -66,18 +66,10 @@ Proof.
   - exact (effect_inputs_insert _ _ _ _ _ _ _ _ rows rel).
 Qed.
 
-Definition contract_subtype A B :=
-  if decide (A = B) then true else
-  match A,B with ExactNat _,PublicNat | ExactNat _,SecretNat | PublicNat,SecretNat => true | _,_ => false end.
-Lemma contract_subtype_sound M A B a b : contract_subtype A B = true ->
-  related_value M A a b -> related_value M B a b.
-Proof.
-  unfold contract_subtype. destruct decide as [->|]; [auto|].
-  destruct A,B; try discriminate.
-  all: intros _ [Ca [Cb H]]; split; [exact Ca|]; split; [exact Cb|].
-  all: cbn in H |- *; destruct H as [H K] || idtac.
-  all: firstorder.
-Qed.
+(** Preserve the qualified names used by clients of the iteration API. *)
+Definition contract_subtype := EffectInference.contract_subtype.
+Definition contract_subtype_sound := EffectInference.contract_subtype_sound.
+
 Definition accepts_value G a T :=
   match variable_effect G a with Some A => contract_subtype A T | None => false end.
 Lemma accepts_value_sound M G s t a T : closed_env s -> closed_env t -> effect_inputs M G s t ->

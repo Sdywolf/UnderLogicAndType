@@ -61,9 +61,36 @@ Definition effect_inputs (M : effect_model) (G : gmap atom effect_type) (s t : e
 
 Definition variable_effect (G : gmap atom effect_type) a :=
   match a with vfvar x => G !! x | vconst (cnat n) => Some (ExactNat n) | vconst cunit => Some SameUnit | _ => None end.
+(** Orientation switches at arrow domains. Recursion always descends the
+    first syntax tree, including in contravariant calls. *)
+Fixpoint effect_inclusion (forward : bool) (A B : effect_type) {struct A} :=
+  if decide (A = B) then true else match A,B with
+  | EffectArrow d r,EffectArrow d' r' =>
+      effect_inclusion (negb forward) d d' && effect_inclusion forward r r'
+  | ExactNat _,PublicNat | ExactNat _,SecretNat | PublicNat,SecretNat => forward
+  | PublicNat,ExactNat _ | SecretNat,ExactNat _ | SecretNat,PublicNat => negb forward
+  | _,_ => false end.
+Definition contract_subtype := effect_inclusion true.
+Lemma effect_inclusion_sound M A B forw : effect_inclusion forw A B = true ->
+  forall a b, if forw then related_value M A a b -> related_value M B a b
+              else related_value M B a b -> related_value M A a b.
+Proof.
+  induction A in B,forw |- *; destruct B; cbn [effect_inclusion]; destruct decide as [eq|neq];
+    try solve [injection eq; intros; subst; destruct forw; auto | inversion eq; subst; destruct forw; auto | discriminate].
+  all: destruct forw; cbn [negb]; try discriminate.
+  all: intros OK a b [Ca [Cb rel]]; split; [exact Ca|]; split; [exact Cb|].
+  all: tryif match type of OK with context [andb _ _] => idtac end then idtac else (cbn in rel |- *; firstorder).
+  all: apply andb_true_iff in OK as [D R]; intros x y arg u v U V.
+  - apply (IHA2 _ true R u v). eapply rel; [apply (IHA1 _ false D x y); exact arg|exact U|exact V].
+  - apply (IHA2 _ false R u v). eapply rel; [apply (IHA1 _ true D x y); exact arg|exact U|exact V].
+Qed.
+Lemma contract_subtype_sound M A B a b : contract_subtype A B = true ->
+  related_value M A a b -> related_value M B a b.
+Proof. intro H; exact (effect_inclusion_sound M A B true H a b). Qed.
+
 Definition infer_call G f a :=
   match variable_effect G f, variable_effect G a with
-  | Some (EffectArrow A B), Some C => if decide (A = C) then Some B else None
+  | Some (EffectArrow A B), Some C => if contract_subtype C A then Some B else None
   | Some (PreservingArrow T i), Some C =>
       if decide (EffectData T i = C) then Some C else None
   | _, _ => None
@@ -174,11 +201,12 @@ Proof.
     all: cbn [related_value]; repeat split; first [reflexivity|apply LC_const|eexists; auto].
   - unfold infer_call in E.
     destruct (variable_effect G f) as [[| |Y i|A B| |Y i|k|]|] eqn:F; try discriminate;
-      destruct (variable_effect G a) as [C|] eqn:Ha; try discriminate;
-      destruct decide as [<-|]; try discriminate; injection E as <-.
-    + destruct (variable_effect_sound M G s t f (EffectArrow A B) Cs Ct rows F) as [_ [_ call]].
-      rewrite msubst_tapp in Ru,Rv. eapply call; [exact (variable_effect_sound M G s t a A Cs Ct rows Ha)|exact Ru|exact Rv].
-    + destruct (variable_effect_sound M G s t f (PreservingArrow Y i) Cs Ct rows F) as [Cf [Cg [Pl Pr]]].
+      destruct (variable_effect G a) as [C|] eqn:Ha; try discriminate.
+    + destruct (contract_subtype C A) eqn:sub; [|discriminate]. injection E as <-.
+      destruct (variable_effect_sound M G s t f (EffectArrow A B) Cs Ct rows F) as [_ [_ call]].
+      rewrite msubst_tapp in Ru,Rv. eapply call; [eapply contract_subtype_sound; [exact sub|exact (variable_effect_sound M G s t a C Cs Ct rows Ha)]|exact Ru|exact Rv].
+    + destruct decide as [<-|]; [|discriminate]. injection E as <-.
+      destruct (variable_effect_sound M G s t f (PreservingArrow Y i) Cs Ct rows F) as [Cf [Cg [Pl Pr]]].
       destruct (variable_effect_sound M G s t a (EffectData Y i) Cs Ct rows Ha) as [Ca [Cb P]].
       rewrite msubst_tapp in Ru,Rv. split; [exact (returned_closed _ _ _ Cf Ca Ru)|].
       split; [exact (returned_closed _ _ _ Cg Cb Rv)|]. eapply Pr; [eapply Pl; eassumption|exact Rv].

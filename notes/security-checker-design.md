@@ -1,5 +1,7 @@
 # Checking NI and GNI on open CoreLang terms
 
+The [checker guide](security-checker.md) describes the delivered interface and proof rules. The [evaluation](security-checker-evaluation.md) records the final dual-mode measurements. The sections below also retain earlier milestone timings.
+
 ## Baseline
 
 The starting revision of `noninterference` is
@@ -46,7 +48,7 @@ with exchange at a specified entire input when the key and public fiber
 identify that input. Otherwise it only gives a matching input in the same key
 class.
 
-For native types the proposed clauses are those of
+For native types the implemented clauses follow
 `ni-gni-context-types.tex` and `result-separation-gni.tex`. Both constructors
 preserve erasure and add X to the support at the depth of the surrounding
 type. Open and shift X at that depth, and recurse into the body at the
@@ -95,7 +97,7 @@ constructive reachability and cannot follow from a partial invariant.
 
 ## Proof boundary and evaluation
 
-The proposed judgments and algorithm above are design obligations.
+The implemented judgments and their proof boundaries are summarized below.
 `ObservationContexts.separated_result_iff` already identifies a nonempty,
 encoded two-column relation satisfying the separating context with row
 exchange. It is a resource-layer bridge. It does not provide a typing
@@ -123,7 +125,7 @@ or timing. Keep inherited regression results separate from this count.
 | `ResultSeparation.returned_key_refutes_separation` | Two admissible closed stores with different values for a returned key yield completed evaluations. Evaluation inversion excludes all matching runs at the first key. |
 | `Typing.CT_ResultSepUniform`, `UniformResultSeparation.uniform_result_separates` | A common completed value implies native result separation at any well-scoped key. The rule separately requires ordinary typing for termination and the inner refinement. |
 | `ProgramInference.check_context_type` | For a separation target, the checker can certify a uniform literal through lets and equal-result branches when it can establish the inner type. It can also open dependent arrow results, preserve their keys and use `ResultSeparationTyping.result_separation_subtype` to forget a separation constraint. |
-| `RelationalEffects.effect_let_sound` | Two independently completed state-passing calls can be composed under a relational precondition on initial states and arguments and a postcondition on both returned observations and final states. `H8StatePassing.client_realizes_effect` instantiates this rule on the CoreLang client. The effect evidence currently lives outside the bidirectional typing interface. |
+| `RelationalEffects.effect_let_sound` | Two independently completed state-passing calls can be composed under a relational precondition on initial states and arguments and a postcondition on both returned observations and final states. `H8StatePassing.client_realizes_effect` instantiates this rule on the CoreLang client. The unified API exposes this kind of evidence through the annotated-context judgment. |
 
 Two tests exercise the public checker on an open application. In
 `SeparatedApplication.check_named_key` an abstract callback supplies a
@@ -168,7 +170,7 @@ extensionality, proof irrelevance, classical excluded middle and
 constructive indefinite description. The native uniform-return checker
 constructs Rocq proofs. It does not invoke an external solver.
 
-### Benchmark status and remaining proofs
+### Full-target benchmark status
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
@@ -278,8 +280,7 @@ proof and closing the status assertions in one Rocq 9.1.1 run.
 
 The native Dot proof now transports store-substituted inner denotations
 through nondeterministic lets. The checker instantiates dependent Dot
-keys at calls and introduces empty-key Dot. The general NI introduction
-rule for public fibers remains open.
+keys at calls and introduces empty-key Dot. Completed public-fiber agreement is established by the structural, contract, and VC rules described below.
 
 For total programs, `ProjectedResultProduct.native_separation_iff_product`
 equates the native separation formula with the Cartesian product of the
@@ -296,7 +297,7 @@ capability for a closed generator in a context with a symbolic secret.
 The executable completed-execution judgment covers separation of natural
 Over results and public-fiber agreement for persistent natural Over results. A successful check carries no general claim of
 inhabitation. In particular, the divergence regression is verified in
-completed mode and Unknown in total mode. The modal entry point currently
+completed mode and Unknown in total mode. The status projection
 returns Verified, Refuted or Unknown. For scalar NI, a deterministic symbolic
 result naming an input outside the public key gives a counterexample when
 the context contains ordinary unrestricted natural inputs joined by comma.
@@ -304,7 +305,7 @@ The constructed stores agree everywhere except the returned column. Both
 satisfy the entire context in one admissible world. The witness records the
 two completed reductions and different observations. The wrong-key Webstore
 regression exercises this check, and an out-of-scope key yields Unknown.
-Neither regression is an additional benchmark. The later milestones below cover higher-order state passing and a fragment of quantified integer matching. N6 remains the outstanding negative benchmark.
+Neither regression is an additional benchmark. The later milestones below cover higher-order state passing and a fragment of quantified integer matching. The N6 private-sort refutation is described in the sorting section.
 
 For G6, both `Print Assumptions P4GNI.program_derivation` and
 `Print Assumptions P4GNI.open_input_observations` report that the
@@ -426,8 +427,7 @@ two closures to related arguments produces related completed results.
 `EffectInference.infer_effect` synthesizes the result contract of each
 application, introduces the actual returned value at a fresh let binder,
 and continues on the opened body. Contract erasures must agree with the
-ordinary declarations. Matching currently uses equality of contract
-descriptors. The observer law converts a relation on *return values*
+ordinary declarations. Matching uses structural contract inclusion, with contravariant arrow domains and covariant results. The observer law converts a relation on *return values*
 into a defined public output; it has no program or execution premise.
 `effect_contract_arrow` introduces the curried contract from an existing
 `state_effect_contract` realized by the callback.

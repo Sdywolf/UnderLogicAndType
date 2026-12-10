@@ -232,3 +232,7 @@ ContextTyping/theories/VCExport.v
 ContextTyping/examples/QuantifiedObligations.v
 ContextTyping/theories/SymbolicQualifiers.v
 ContextTyping/examples/SymbolicQualifierChecks.v
+ContextTyping/theories/StructuralSubtyping.v
+ContextTyping/theories/SecurityChecker.v
+ContextTyping/examples/CheckerAPI.v
+ContextTyping/examples/SharedMaskCheck.v
