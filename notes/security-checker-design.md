@@ -172,7 +172,7 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 7 (H8 conditional; G1, G3, G4, G6, N1, N4) |
+| Positive NI/GNI programs | 17 | 9 (H3, H4 and H8 conditional; G1, G3, G4, G6, N1, N4) |
 | Negative programs with validated counterexamples | 5 | 4 (G2, G5, H7, N3) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining 11 full targets have no direct checker verdict.
+correspondence. The remaining nine full targets have no direct checker verdict.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -448,3 +448,33 @@ intermediate state invariant returns Unknown (0.004 s). Total mode returns
 Unknown (below 0.001 s at the displayed precision). The contract inference
 and curried introduction proofs are closed under the global context. The
 conditional world-level judgment uses inherited proof irrelevance.
+
+### Dependent cell and privileged report
+
+H4 checks `DependentCell.program` at Dot on the empty support of a
+persistent natural result. It allocates a cell with a private signed
+payload, passes the actual cell to the callback, and dereferences the
+returned cell. The relational callback contract preserves flag agreement
+and payload agreement when the flag is false. A true flag returns the
+signed constant 42. Private payloads can differ. The helper contracts
+follow from CoreLang executions. `heap_observations` establishes both
+directions of correspondence for any fresh address and any callback
+implementing the source heap relation. Other heap cells are unrestricted.
+
+H3 checks `PrivilegedReport.program` at Dot on the encoded initial
+(report, public state) pair of a persistent natural observation. The
+worker receives the report read through the reference and the actual
+initial state. The privileged arm uses signed addition of the secret.
+Both arms undergo erased type checking. The relational checker follows
+the selected arm of the literal guard. `source_binding` derives the
+worker annotation from its source contract. `source_observations`
+proves that all completed observations in both representations agree,
+for arbitrary reports, secrets, and implementations satisfying the
+representation law. A state observer reads the public component.
+
+In Rocq 9.1.1 the completed checking tactic took 0.002 s for H4 and
+0.005 s for H3. The total-mode checks returned Unknown in less than
+0.001 s at the displayed precision. The contracts allow partial callbacks.
+Neither example called an external solver. The generic inference proof,
+both completed verdicts, and the checked heap and report correspondence
+theorems are closed under the global context.

@@ -200,4 +200,6 @@ ContextTyping/examples/DependentApplication.v
 ContextTyping/examples/ServiceTyping.v
 ContextTyping/examples/H8StatePassing.v
 ContextTyping/examples/ServiceEffects.v
+ContextTyping/examples/DependentCell.v
+ContextTyping/examples/PrivilegedReport.v
 ContextTyping/examples/SynthesisBenchmarks.v

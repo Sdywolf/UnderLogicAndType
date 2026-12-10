@@ -93,3 +93,11 @@ Defined.
     lazymatch eval hnf in T with CTDot ?X _ => exact (check_effect_public 128 C e X) end end) : typeclass_instances.
 #[export] Instance unsupported_effect_target mode (C : effect_context) e T :
   SecurityAnswer mode C e T | 100 := effect_unknown mode C e T.
+
+Definition nat_observation v : option nat := match v with vconst (cnat n) => Some n | _ => None end.
+Definition public_nat_context (Γ : ctx) (declarations : gmap atom effect_type) (M : effect_model) : effect_context.
+Proof.
+  refine {| ordinary_context := Γ; relational_bindings := declarations; predicate_model := M;
+    observed_contract := PublicNat; public_observation := nat_observation |}.
+  intros u v [_ [_ [n [-> ->]]]]. exists n; auto.
+Defined.

@@ -10,12 +10,13 @@ Inductive effect_type :=
 | PublicNat
 | SecretNat
 | EffectData (erasure : ty) (predicate : positive)
-| EffectArrow (argument result : effect_type).
+| EffectArrow (argument result : effect_type)
+| SameUnit.
 #[global] Instance effect_type_eq_dec : EqDecision effect_type.
 Proof. solve_decision. Defined.
 Fixpoint erase_effect A :=
   match A with
-  | PublicNat | SecretNat => TBase TNat
+  | PublicNat | SecretNat => TBase TNat | SameUnit => TBase TUnit
   | EffectData T _ => T | EffectArrow a b => TArrow (erase_effect a) (erase_effect b)
   end.
 
@@ -25,6 +26,7 @@ Fixpoint related_value (M : effect_model) T a b : Prop :=
   closed_argument a /\ closed_argument b /\
   match T with
   | PublicNat => exists n, a = vnat n /\ b = vnat n
+  | SameUnit => a = vconst cunit /\ b = vconst cunit
   | SecretNat => (exists n, a = vnat n) /\ (exists n, b = vnat n)
   | EffectData _ i => M i a b
   | EffectArrow A B => forall x y, related_value M A x y -> forall u v,
@@ -38,7 +40,7 @@ Definition effect_inputs (M : effect_model) (G : gmap atom effect_type) (s t : e
     s !! x = Some a /\ t !! x = Some b /\ related_value M T a b.
 
 Definition variable_effect (G : gmap atom effect_type) a :=
-  match a with vfvar x => G !! x | _ => None end.
+  match a with vfvar x => G !! x | vconst cunit => Some SameUnit | _ => None end.
 Definition infer_call G f a :=
   match variable_effect G f, variable_effect G a with
   | Some (EffectArrow A B), Some C => if decide (A = C) then Some B else None
@@ -51,6 +53,7 @@ Fixpoint infer_effect fuel (G : gmap atom effect_type) e :=
   | S n => match e with
     | tret v => variable_effect G v
     | tapp f a => infer_call G f a
+    | tmatch (vconst (cbool b)) yes no => infer_effect n G (if b then yes else no)
     | tlete rhs body =>
         match infer_effect n G rhs with
         | None => None
@@ -65,7 +68,11 @@ Local Lemma variable_effect_sound M G s t a T :
   related_value M T (msubst s a) (msubst t a).
 Proof.
   intros Cs Ct inputs. destruct a as [c|x|i|A b|A f]; try discriminate.
-  intro E. destruct (inputs x T E) as [l [r [L [R rel]]]].
+  - destruct c; try discriminate. intro E. injection E as <-.
+    rewrite (msubst_fresh s (vconst cunit)), (msubst_fresh t (vconst cunit))
+      by (cbn [stale fv_value]; set_solver).
+    repeat split; try reflexivity; constructor.
+  - intro E. destruct (inputs x T E) as [l [r [L [R rel]]]].
   rewrite (msubst_fvar_lookup_closed s x l Cs L), (msubst_fvar_lookup_closed t x r Ct R). exact rel.
 Qed.
 
@@ -108,11 +115,17 @@ Proof.
     + now apply map_Forall_insert_2.
     + exact (effect_inputs_insert M G s t x A a b rows R).
   - unfold infer_call in E.
-    destruct (variable_effect G f) as [[| |Y i|A B]|] eqn:F; try discriminate.
+    destruct (variable_effect G f) as [[| |Y i|A B|]|] eqn:F; try discriminate.
     destruct (variable_effect G a) as [C|] eqn:Ha; [|discriminate].
     destruct decide as [<-|]; [|discriminate]. injection E as <-.
     destruct (variable_effect_sound M G s t f (EffectArrow A B) Cs Ct rows F) as [_ [_ call]].
     rewrite msubst_tapp in Ru,Rv. eapply call; [exact (variable_effect_sound M G s t a A Cs Ct rows Ha)|exact Ru|exact Rv].
+  - destruct b as [c| | | | ]; try discriminate. destruct c as [|flag| ]; try discriminate.
+    rewrite msubst_tmatch, (msubst_fresh s (vconst (cbool flag))) in Ru by (change (dom s ∩ ∅ = ∅); set_solver).
+    rewrite msubst_tmatch, (msubst_fresh t (vconst (cbool flag))) in Rv by (change (dom t ∩ ∅ = ∅); set_solver).
+    apply lc_match_iff_parts in L as [_ [Lp Lq]]. destruct flag.
+    + apply reduction_match_true in Ru,Rv. exact (IH G p T E Lp M s t Ds Dt Cs Ct Ls Lt rows u v Ru Rv).
+    + apply reduction_match_false in Ru,Rv. exact (IH G q T E Lq M s t Ds Dt Cs Ct Ls Lt rows u v Ru Rv).
 Qed.
 
 Definition state_call f arg store := tlete (tapp f arg) (tapp (vbvar 0) store).
