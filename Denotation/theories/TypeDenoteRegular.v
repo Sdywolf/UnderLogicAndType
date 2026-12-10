@@ -805,6 +805,7 @@ Proof.
       destruct op; cbn [ty_denote_gas]; rewrite formula_open_env_and,
         formula_open_env_denot_guard by assumption;
         rewrite open_cty_env_indexed by assumption; cbn [ty_denote_gas].
+      * rewrite formula_open_env_fibvars by exact HX. rewrite IH by assumption. reflexivity.
       * rewrite formula_open_env_and, IH by assumption. f_equal. f_equal.
         unfold result_separation_formula.
         rewrite formula_open_env_forall by assumption. rewrite formula_open_env_impl.

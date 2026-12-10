@@ -28,7 +28,7 @@ Notation "'$ₗ' x" := (LVFree x)
     Core syntax and structural functions for context types and contexts. *)
 
 
-Inductive result_operator := ResultSep.
+Inductive result_operator := FiberDot | ResultSep.
 
 Inductive context_ty : Type :=
   | CTOver  (b : base_ty) (φ : type_qualifier)
@@ -41,6 +41,7 @@ Inductive context_ty : Type :=
   | CTPersist (τ : context_ty)
   | CTIndexed (op : result_operator) (X : lvset) (τ : context_ty).
 
+Notation CTDot := (CTIndexed FiberDot).
 Notation CTResultSep := (CTIndexed ResultSep).
 
 Inductive ctx : Type :=

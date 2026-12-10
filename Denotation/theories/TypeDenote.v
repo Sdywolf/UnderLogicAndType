@@ -182,6 +182,7 @@ Fixpoint ty_denote_gas
           (∀.
             FResult[(⇑ₗ (dom Σg))%lvar ⊢ (e ↑)%core ⇓ #ₗ 0] →
             □ (⟦ty (τ1 ↑)%cty ⟧[Σr, gas'] (ret # 0)%core))%formula
+      | CTDot X inner => FFibVars X (⟦ty inner ⟧[Σ, gas'] e)
       | CTResultSep X inner =>
           (⟦ty inner ⟧[Σ, gas'] e ∧ result_separation_formula (dom Σg) X e)%formula
     end
