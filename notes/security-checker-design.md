@@ -232,7 +232,14 @@ The executable completed-execution judgment covers separation of natural
 Over results and public-fiber agreement for persistent natural Over results. A successful check carries no general claim of
 inhabitation. In particular, the divergence regression is verified in
 completed mode and Unknown in total mode. The modal entry point currently
-returns Verified or Unknown and has no counterexample-producing path. Higher-order effect annotations, constructive GNI
+returns Verified, Refuted or Unknown. For scalar NI, a deterministic symbolic
+result naming an input outside the public key gives a counterexample when
+the context contains ordinary unrestricted natural inputs joined by comma.
+The constructed stores agree everywhere except the returned column. Both
+satisfy the entire context in one admissible world. The witness records the
+two completed reductions and different observations. The wrong-key Webstore
+regression exercises this check, and an out-of-scope key yields Unknown.
+Neither regression is an additional benchmark. Higher-order effect annotations, constructive GNI
 witness search, proof reconstruction for quantified verification
 conditions, and checker-produced negative benchmark evidence remain open.
 

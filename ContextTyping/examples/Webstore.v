@@ -33,7 +33,15 @@ Theorem derivation : checked_judgment environment program CompletedExecutions ta
 Proof. exact (check_security_type_sound _ _ _ _ direct_check). Qed.
 
 Example wrong_public_input : check_security_type CompletedExecutions environment program
-    (CTDot {[LVFree card_id]} (CTPersist number)) = Unknown.
+    (CTDot {[LVFree card_id]} (CTPersist number)) = Refuted.
+Proof. reflexivity. Qed.
+
+Theorem wrong_key_violates_NI : ~ completed_nat_agreement environment program {[LVFree card_id]}.
+Proof. exact (refuted_agreement_is_false _ _ _ wrong_public_input). Qed.
+
+(** Malformed keys cannot become a validated security verdict. *)
+Example missing_public_input : check_security_type CompletedExecutions environment program
+    (CTDot {[LVFree 3%positive]} (CTPersist number)) = Unknown.
 Proof. reflexivity. Qed.
 
 (** The source bridge is separate from checking. Both values and the heap

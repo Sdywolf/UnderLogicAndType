@@ -1,5 +1,5 @@
 From ContextTyping Require Export ProgramInference.
-From ContextTyping Require Import BranchCoverage SymbolicResults PublicResultTyping.
+From ContextTyping Require Import BranchCoverage SymbolicResults PublicResultTyping NumericInputWorld AgreementWitness.
 From Denotation Require Import Notation ResultSeparation TypeEquivTermBase Context.
 From ContextAlgebra Require Import ResultSeparation.
 From CoreLang Require Import BasicTypingProps.
@@ -127,41 +127,84 @@ Inductive checked_judgment Γ e : checking_mode -> context_ty -> Prop :=
 | CheckedCompletedLow X : completed_nat_agreement Γ e X ->
     checked_judgment Γ e CompletedExecutions (CTDot X (CTPersist (CTOver TNat qual_top))).
 
-Inductive verification_status := Verified | Unknown.
+Inductive verification_status := Verified | Refuted | Unknown.
+
+(** Refutation carries replayable operational data, including the admissible
+    world. Unsupported target shapes have no counterexample constructor. *)
+Inductive security_counterexample Γ e : context_ty -> Type :=
+| CounterexampleNI X : agreement_witness Γ e X ->
+    security_counterexample Γ e (CTDot X (CTPersist (CTOver TNat qual_top))).
 
 Class ModeChecking (mode : checking_mode) (Γ : ctx) (e : tm) (T : context_ty) := {
   check_mode_status : verification_status;
-  check_mode_evidence : check_mode_status = Verified -> checked_judgment Γ e mode T
+  check_mode_evidence : check_mode_status = Verified -> checked_judgment Γ e mode T;
+  check_mode_counterexample : check_mode_status = Refuted -> security_counterexample Γ e T
 }.
+
+Definition verified_answer mode Γ e T (proof : checked_judgment Γ e mode T) : ModeChecking mode Γ e T :=
+  {| check_mode_status := Verified; check_mode_evidence := fun _ => proof;
+     check_mode_counterexample := fun E => ltac:(discriminate) |}.
+Definition unknown_answer mode Γ e T : ModeChecking mode Γ e T :=
+  {| check_mode_status := Unknown; check_mode_evidence := fun E => ltac:(discriminate);
+     check_mode_counterexample := fun E => ltac:(discriminate) |}.
 
 #[export] Instance total_mode_check Γ e T `{Checking Γ e T} : ModeChecking TotalCorrectness Γ e T.
 Proof.
-  destruct (check_context_type Γ e T) eqn:E.
-  - refine {| check_mode_status := Verified |}. intros _. constructor.
-    exact (check_context_type_sound _ _ _ E).
-  - refine {| check_mode_status := Unknown |}. discriminate.
+  destruct (check_context_type Γ e T) eqn:E; [apply verified_answer | apply unknown_answer].
+  constructor. exact (check_context_type_sound _ _ _ E).
 Defined.
 
 #[export] Instance completed_mode_check Γ e X `{ErasedCheck Γ e (TBase TNat)} :
   ModeChecking CompletedExecutions Γ e (CTResultSep X (CTOver TNat qual_top)).
 Proof.
-  destruct (check_completed_nat Γ e X) eqn:E.
-  - refine {| check_mode_status := Verified |}. intros _. constructor. exact (@check_completed_nat_sound Γ e X H E).
-  - refine {| check_mode_status := Unknown |}. discriminate.
+  destruct (check_completed_nat Γ e X) eqn:E; [apply verified_answer | apply unknown_answer].
+  constructor. exact (@check_completed_nat_sound Γ e X H E).
 Defined.
 
-#[export] Instance completed_public_check Γ e X `{ErasedCheck Γ e (TBase TNat)} :
+Class NumericInputs (Γ : ctx) := { numeric_inputs : option (numeric_context Γ) }.
+#[export] Hint Extern 1 (NumericInputs ?Γ) =>
+  (refine {| numeric_inputs := Some _ |}; solve [repeat constructor]) : typeclass_instances.
+#[export] Instance other_inputs Γ : NumericInputs Γ | 100 := {| numeric_inputs := None |}.
+
+Definition find_agreement_witness (fuel : nat) Γ e X `{ErasedCheck Γ e (TBase TNat)} `{NumericInputs Γ}
+    : option (agreement_witness Γ e X).
+Proof.
+  destruct numeric_inputs as [flat|]; [|exact None].
+  destruct (context_wf_dec ∅ Γ) as [wf|]; [|exact None].
+  destruct (type_wf_dec 0 (dom (erase_ctx Γ)) (CTDot X (CTPersist (CTOver TNat qual_top)))); [|exact None].
+  destruct (@erased_ok Γ e (TBase TNat) H) eqn:Et; [|exact None].
+  destruct (symbolic_result fuel e) as [[c|x|i|t b|t f]|] eqn:E; [exact None| |exact None|exact None|exact None|exact None].
+  destruct (decide (x ∈ ctx_dom Γ)) as [Hx|]; [|exact None].
+  destruct (decide (x ∈ lvars_fv X)) as [|secret]; [exact None|].
+  exact (Some (symbolic_agreement_witness fuel Γ e X x flat wf
+    (basic_typing_regular_tm _ _ _ (erased_proof Et)) E Hx secret)).
+Defined.
+
+#[export] Instance completed_public_check Γ e X `{ErasedCheck Γ e (TBase TNat)} `{NumericInputs Γ} :
   ModeChecking CompletedExecutions Γ e (CTDot X (CTPersist (CTOver TNat qual_top))).
 Proof.
   destruct (check_public_result 64 Γ e X) eqn:E.
-  - refine {| check_mode_status := Verified |}. intros _. constructor.
-    exact (@check_public_result_sound 64 Γ e X H E).
-  - refine {| check_mode_status := Unknown |}. discriminate.
+  - apply verified_answer. constructor. exact (@check_public_result_sound 64 Γ e X H E).
+  - destruct (find_agreement_witness 64 Γ e X) as [W|]; [|apply unknown_answer].
+    exact {| check_mode_status := Refuted; check_mode_evidence := fun F => ltac:(discriminate);
+             check_mode_counterexample := fun _ => CounterexampleNI Γ e X W |}.
 Defined.
 
 #[export] Instance unsupported_completed_target Γ e T : ModeChecking CompletedExecutions Γ e T | 100 :=
-  {| check_mode_status := Unknown; check_mode_evidence := fun H => ltac:(discriminate) |}.
+  unknown_answer _ _ _ _.
 Definition check_security_type mode Γ e T `{ModeChecking mode Γ e T} := check_mode_status.
 Theorem check_security_type_sound mode Γ e T `{ModeChecking mode Γ e T} :
   check_security_type mode Γ e T = Verified -> checked_judgment Γ e mode T.
 Proof. apply check_mode_evidence. Qed.
+Definition check_security_type_refutation mode Γ e T `{ModeChecking mode Γ e T} :
+  check_security_type mode Γ e T = Refuted -> security_counterexample Γ e T :=
+  check_mode_counterexample.
+
+Theorem refuted_agreement_is_false Γ e X
+    `{ModeChecking CompletedExecutions Γ e (CTDot X (CTPersist (CTOver TNat qual_top)))} :
+  check_security_type CompletedExecutions Γ e (CTDot X (CTPersist (CTOver TNat qual_top))) = Refuted ->
+  ~ completed_nat_agreement Γ e X.
+Proof.
+  intro E. pose proof (check_security_type_refutation _ _ _ _ E) as C.
+  inversion C; subst. eapply agreement_witness_sound; eassumption.
+Qed.

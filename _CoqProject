@@ -157,6 +157,8 @@ ContextTyping/theories/ContextSynthesis.v
 ContextTyping/theories/BranchCoverage.v
 ContextTyping/theories/SymbolicResults.v
 ContextTyping/theories/PublicResultTyping.v
+ContextTyping/theories/NumericInputWorld.v
+ContextTyping/theories/AgreementWitness.v
 ContextTyping/theories/UniformReturns.v
 ContextTyping/theories/DotTyping.v
 ContextTyping/theories/ResultSeparationTyping.v
