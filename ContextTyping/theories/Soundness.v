@@ -18,7 +18,7 @@ From ContextBasicDenotation Require Import StoreTyping TermExtension TermTLet Qu
   BasicTypingFormula RelevantEnv TermSyntax.
 From Denotation Require Import Context
   ResultFirstOpen
-  TypeEquivCore
+  TypeEquivCore IndexedTypeLaws UniformResultSeparation ProjectedResultProduct
   TypeEquivFiberBaseCore TypeEquivFiberBaseProjected
   TypeEquivTLet
   TypePersistArrow
@@ -973,6 +973,51 @@ Proof.
   - exact Harg.
 Qed.
 
+Lemma fundamental_covered_result Σ Γ e X τ (P : value -> Prop) :
+  context_typing_wf Σ Γ e (CTResultSep X τ) ->
+  ctx_denote_under Σ Γ ⊫ ty_denote_under Σ Γ τ e ->
+  (forall s v, tm_eval_in_store s e v -> P v) ->
+  (forall s u, tm_eval_in_store s e u -> forall v, P v -> tm_eval_in_store s e v) ->
+  ctx_denote_under Σ Γ ⊫ ty_denote_under Σ Γ (CTResultSep X τ) e.
+Proof.
+  intros Hwf IH upper cover m Hctx. specialize (IH m Hctx).
+  pose proof (context_typing_wf_denot_static_guard_full _ _ _ _ _ Hwf Hctx) as Hstatic.
+  pose proof (ty_denote_under_total _ _ _ _ _ IH) as Htotal.
+  set (T := CTResultSep X τ).
+  set (Δ := atom_env_to_lty_env (erase_ctx Γ)).
+  assert (Hz : m ⊨ ty_denote_gas 0 Δ T e).
+  { apply ty_denote_gas_zero_of_guard_formula, ty_guard_relevant_of_static_full_total; assumption. }
+  apply result_sep_denote_iff. split; [exact Hz|]. split; [exact IH|].
+  apply result_exchange_separates.
+  - exact (ty_denote_gas_zero_lc_relevant_env _ _ _ _ Hz).
+  - destruct Hwf as [_ [HW _]]. destruct HW as [HX _].
+    intros z Hz'. destruct z as [k|a]; [|exact I].
+    specialize (HX _ Hz'). cbn in HX. lia.
+  - exact (context_typing_wf_lc_tm _ _ _ _ Hwf).
+  - exact (ty_denote_gas_zero_tm_lvars_dom _ _ _ _ Hz).
+  - change (lvars_fv X ⊆ lvars_fv (dom (relevant_env Δ T e))).
+    rewrite (ty_denote_gas_zero_relevant_env_dom_eq _ _ _ _ Hz).
+    unfold T. cbn [context_ty_lvars context_ty_lvars_at]. rewrite !lvars_fv_union, lvars_fv_lvars_at_depth. set_solver.
+  - pose proof (soundness_wf_observed_vars_world_dom _ _ _ _ _ Hwf Hctx) as Hob.
+    unfold fv_cty, context_ty_lvars in Hob. cbn [context_ty_lvars_at] in Hob.
+    rewrite lvars_fv_union, lvars_fv_lvars_at_depth in Hob. clear -Hob; set_solver.
+  - pose proof (ty_denote_gas_scope_from_zero_any 1 _ _ _ _ Hz) as Hscope.
+    apply formula_scoped_and_r in Hscope. apply formula_scoped_and_r in Hscope. exact Hscope.
+  - intros a b u v [s [Hs [Hkey Hu]]] [t [_ [_ Hv]]].
+    exists s. split; [exact Hs|]. split; [exact Hkey|exact (cover s u Hu v (upper t v Hv))].
+Qed.
+
+Lemma fundamental_uniform_result Σ Γ e X τ v :
+  context_typing_wf Σ Γ e (CTResultSep X τ) ->
+  ctx_denote_under Σ Γ ⊫ ty_denote_under Σ Γ τ e ->
+  (forall σ w, tm_eval_in_store σ e w -> w = v) ->
+  ctx_denote_under Σ Γ ⊫ ty_denote_under Σ Γ (CTResultSep X τ) e.
+Proof.
+  intros Hwf Hinner fixed. eapply fundamental_covered_result with (P := fun w => w = v);
+    [exact Hwf|exact Hinner|exact fixed|].
+  intros s u Hu w ->. now rewrite <- (fixed s u Hu).
+Qed.
+
 (** ** Fundamental theorem *)
 
 Theorem Fundamental (Σ : gmap atom ty) (Γ : ctx) (e : tm) (τ : context_ty) :
@@ -998,6 +1043,8 @@ Proof.
   - eapply fundamental_match_true_case; eauto.
   - eapply fundamental_match_false_case; eauto.
   - intros m _. apply closed_base_denote; assumption.
+  - eapply fundamental_uniform_result; eassumption.
+  - eapply fundamental_covered_result; eassumption.
 Qed.
 
 (** ** Denotational soundness *)
