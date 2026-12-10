@@ -210,6 +210,22 @@ Proof.
     cbn [cty_open]. rewrite IH. reflexivity.
 Qed.
 
+Lemma open_cty_env_indexed η op X τ :
+  open_env_fresh_for_lvars η X ->
+  open_cty_env η (CTIndexed op X τ) =
+  CTIndexed op (lvars_open_env η X) (open_cty_env η τ).
+Proof.
+  induction η as [|k x η Hfresh Hfold IH] using fin_maps.map_fold_ind.
+  - intros _. unfold open_cty_env. rewrite !map_fold_empty, lvars_open_env_empty. reflexivity.
+  - intros Henv.
+    pose proof (open_env_fresh_for_lvars_insert_head η k x X Hfresh Henv) as Hhead.
+    pose proof (open_env_fresh_for_lvars_insert_tail η k x X Hfresh Henv) as Htail.
+    unfold open_cty_env. rewrite !Hfold.
+    fold (open_cty_env η (CTIndexed op X τ)) (open_cty_env η τ).
+    rewrite IH by exact Htail. cbn [cty_open].
+    rewrite lvars_open_env_insert_fresh by assumption. reflexivity.
+Qed.
+
 Lemma open_cty_env_arrow η τx τ :
   open_env_values_inj η ->
   open_cty_env η (CTArrow τx τ) =
