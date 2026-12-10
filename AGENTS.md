@@ -91,6 +91,27 @@ A successful commit or push alone does not constitute successful task delivery.
 
 If PR creation fails, inspect the error, check whether the PR already exists, and retry when appropriate. If the failure persists, report the task as publication-blocked rather than completed.
 
+
+### Pull Request Lifecycle
+
+Keep implementation pull requests in draft status while the requested work is in progress.
+
+Once the implementation scope of the current pull request is complete, all required tests and proof checks for that scope have passed, and no unresolved implementation blockers remain:
+
+1. Commit and push all task-related changes to the implementation branch.
+2. Update the pull request description with the implementation summary, actual verification results, remaining limitations, and any outstanding work outside the scope of the current pull request.
+3. Mark the pull request as ready for review using `gh pr ready <PR_NUMBER> --repo Sdywolf/UnderLogicAndType` or an equivalent authorized GitHub operation.
+4. Verify that the pull request exists, still targets the correct repository and base branch, and is no longer a draft (for example, `gh pr view <PR_NUMBER> --repo Sdywolf/UnderLogicAndType --json isDraft,baseRefName,headRefName,url`).
+5. Return the pull request URL and its verified review readiness in the final response.
+
+Completion is assessed against the scope of the current pull request or implementation milestone, not the completion of every milestone in the associated issue. A large research issue may therefore be delivered through multiple independently reviewable pull requests. Do not conceal unfinished work or weaken the agreed acceptance criteria to mark a pull request as ready.
+
+If the current implementation is incomplete, required proofs or tests fail, or verification cannot be completed, keep the pull request in draft status and clearly document the blockers. Never automatically merge a pull request.
+
+If GitHub permissions, unavailable credentials, or the Codex Cloud environment prevent changing or verifying the draft status, explicitly report the limitation and return the pull request URL for manual action. Do not claim that a pull request is ready for review unless its actual GitHub status has been verified. Do not attempt to bypass access controls.
+
+This lifecycle policy applies to implementation tasks only; review-only and research-monitoring tasks remain read-only.
+
 ## Code Review Rules
 
 The purpose of code review is to identify correctness defects, semantic inconsistencies, and regressions. Do not produce a general implementation tutorial.
