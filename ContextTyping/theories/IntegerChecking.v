@@ -52,16 +52,15 @@ Proof.
   rewrite (read_integer_some s x n Hu). exact Hu.
 Qed.
 
-Theorem integer_world_result Γ p T :
-  context_typing_wf ∅ Γ (integer_term p) T ->
-  let G := ctx_erasure_under ∅ Γ in
-  integer_env G -> integer_scoped (dom G) p ->
-  forall (m : WfWorldT), m ⊨ ctx_denote_under ∅ Γ ->
-  forall s, (m : WorldT) s -> forall v,
-  tm_eval_in_store s (integer_term p) v <-> v = int_value (integer_denote (read_integer s) p).
+Lemma lift_integer_rows Γ e T (P : (atom -> Z) -> value -> Prop) :
+  context_typing_wf ∅ Γ e T -> let G := ctx_erasure_under ∅ Γ in integer_env G ->
+  (forall σ ρ, dom σ ⊆ dom G -> closed_env σ -> lc_env σ -> represents_integers (dom G) σ ρ ->
+    forall v, steps (msubst σ e) (tret v) <-> P ρ v) ->
+  forall (m : WfWorldT), m ⊨ ctx_denote_under ∅ Γ -> forall s, (m : WorldT) s ->
+    forall v, tm_eval_in_store s e v <-> P (read_integer s) v.
 Proof.
-  intros Hwf G HG HS m Hctx s Hs v. set (D := dom G).
-  assert (Hfv : fv_tm (integer_term p) ⊆ D).
+  intros Hwf G HG exact_rows m Hctx s Hs v. set (D := dom G).
+  assert (Hfv : fv_tm e ⊆ D).
   { etransitivity; [exact (context_typing_wf_fv_tm_subset _ _ _ _ Hwf)|].
     apply ctx_erasure_under_erase_ctx_dom_subset. }
   pose proof (ctx_denote_under_basic_world ∅ Γ m Hctx) as Hworld.
@@ -76,8 +75,20 @@ Proof.
   unfold tm_eval_in_store. rewrite expr_eval_in_store_no_bvars_iff by
     (first [apply lc_lstore_lift_free|now rewrite lstore_free_part_lift_free]).
   rewrite lstore_free_part_lift_free, subst_map_tm_eq_msubst.
-  apply (integer_term_runs D p _ _ HS); auto.
+  apply exact_rows; auto.
   intros x Hx. apply elem_of_dom in Hx as [u Hu]. apply storeA_restrict_lookup_some in Hu. tauto.
+Qed.
+
+Theorem integer_world_result Γ p T :
+  context_typing_wf ∅ Γ (integer_term p) T ->
+  let G := ctx_erasure_under ∅ Γ in
+  integer_env G -> integer_scoped (dom G) p ->
+  forall (m : WfWorldT), m ⊨ ctx_denote_under ∅ Γ ->
+  forall s, (m : WorldT) s -> forall v,
+  tm_eval_in_store s (integer_term p) v <-> v = int_value (integer_denote (read_integer s) p).
+Proof.
+  intros wf G HG S. apply (lift_integer_rows Γ (integer_term p) T (fun r v => v = int_value (integer_denote r p)) wf HG).
+  intros σ ρ D C L row. exact (integer_term_runs _ _ σ ρ S D C L row).
 Qed.
 
 Definition integer_agreement_vc X p := forall r t : atom -> Z,

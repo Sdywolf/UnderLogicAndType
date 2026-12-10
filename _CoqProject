@@ -173,12 +173,14 @@ ContextTyping/theories/ProgramInference.v
 ContextTyping/theories/CompletedApplication.v
 ContextTyping/theories/CompletedChecking.v
 ContextTyping/theories/IntegerChecking.v
+ContextTyping/theories/IntegerChoices.v
 ContextTyping/theories/SynthesisObservations.v
 
 -R ContextTyping/examples ContextTypingExamples
 ContextTyping/examples/HypraSecureTyping.v
 ContextTyping/examples/HypraSecureVC.v
 ContextTyping/examples/HypraInteger.v
+ContextTyping/examples/UnboundedInteger.v
 ContextTyping/examples/HigherOrderNI.v
 ContextTyping/examples/FirstOrderNI.v
 ContextTyping/examples/SharedClosure.v

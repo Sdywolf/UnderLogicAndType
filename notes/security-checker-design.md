@@ -172,8 +172,8 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 4 (G4, G6, N1, N4) |
-| Negative programs with validated counterexamples | 5 | 3 (G5, H7, N3) |
+| Positive NI/GNI programs | 17 | 5 (G1, G4, G6, N1, N4) |
+| Negative programs with validated counterexamples | 5 | 4 (G2, G5, H7, N3) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
 `check_security_type CompletedExecutions environment program target`.
@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining 15 full targets have no direct checker verdict.
+correspondence. The remaining 13 full targets have no direct checker verdict.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -353,5 +353,37 @@ Total mode returns Unknown for the full Dot target (0.003 s). The
 operational integer expression theorem is closed under the global context.
 The Low-to-Low derivation uses the existing classical choice and
 extensionality dependencies of the persistent-context projection theorem.
-The complete suite now has four verified positives (G4, G6, N1, N4)
-and three validated negatives (G5, H7, N3). Fifteen cases remain open.
+
+
+
+### Unbounded draws and missing observations
+
+`IntegerChoices.choice_term_exact` establishes both directions of the
+open CoreLang semantics for deterministic integer leaves, conditional
+branches, divergence and unbounded signed draws. Each draw executes
+`op_natGen`; the signed decoder covers every natural code. The positive
+rule inverts a unit-slope affine observation and reconstructs the
+quantified coverage proof in Rocq. The negative rule replays two supplied
+draw sequences and separately proves that *every* draw at the first input
+misses the second observation. A draw leading to divergence contributes
+no completed output.
+
+`UnboundedInteger.shift_verified` checks G1 in a single symbolic high
+input context against native separation of the high input and the integer
+output. Its generated witness chooses the desired observation minus the
+current high input. G2 uses the same target and addition, with a runtime
+upper-bound check before addition. The proposed rows have high inputs
+10 and 11, and each execution draws 9. The checker reports 19 and 20,
+then proves that high 10 cannot produce 20. Both benchmarks have separate
+equivalences with their original source computations for all signed inputs.
+
+| Program | Completed mode | Total mode |
+| --- | --- | --- |
+| G1 | Verified, 0.031 s | Unknown, 0.054 s |
+| G2 | Refuted, 0.211 s | Refuted, 0.319 s |
+
+Times include elaborating, proving and closing the assertions with Rocq
+9.1.1. The core operational proof is closed under the global context.
+G1's world-level coverage uses inherited proof irrelevance. G2's
+counterexample additionally uses the existing functional and propositional
+extensionality assumptions. No solver axioms were introduced.
