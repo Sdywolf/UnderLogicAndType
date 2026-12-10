@@ -60,3 +60,19 @@
 - `ContextTyping/theories/Typing.v`：类型推导规则。
 - `CoreLang/theories/Syntax.v`、`SmallStep.v`：程序语言语法及求值规则。
 - `notes/`：研究文稿与原型；其中的构造和结论须逐项核对确认状态及实现状态。
+
+## Git and Pull Request Policy
+
+- Working repository: `Sdywolf/UnderLogicAndType` (the user's fork).
+- Default base branch: `noninterference`.
+- All implementation branches must be created from the `noninterference` branch of this fork.
+- All pull requests must target `Sdywolf/UnderLogicAndType:noninterference`, with the head branch also hosted in this fork.
+- Never create pull requests against the upstream repository, including its `main` branch.
+- Never push implementation changes directly to the base branch.
+- Never merge pull requests automatically.
+
+When creating a pull request, explicitly specify both the base repository and the base branch. Do not rely on GitHub or GitHub CLI defaults. If using GitHub CLI, specify `--repo Sdywolf/UnderLogicAndType --base noninterference --head Sdywolf:<implementation-branch>`.
+
+Before creating a pull request, verify that the head branch belongs to this fork and that its changes are relative to `noninterference`. After creation, verify the actual base repository and base branch.
+
+If the intended repository or branch cannot be accessed, stop and report the problem instead of falling back to the upstream repository.
