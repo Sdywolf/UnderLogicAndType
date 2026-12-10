@@ -112,3 +112,77 @@ axiom-freedom. No solver response is a proof constant.
 A benchmark counts only when the checker is invoked on its open program,
 context and complete target. A missing invocation has no checker result
 or timing. Keep inherited regression results separate from this count.
+
+## Implemented and checked
+
+| Entry point | What the check establishes |
+| --- | --- |
+| `Syntax.CTResultSep`, `IndexedTypeLaws.result_sep_denote_iff` | Native total-correctness type with a key at the surrounding binder depth. The inner judgment and separation on the fresh result extension are both required. |
+| `ResultSeparationTransport.result_separation_transport` | Projected result equality transports the separating assertion across CoreLang terms. The extended let, application and substitution proofs use the existing fundamental theorem statement. |
+| `ResultSeparation.total_separation_iff`, `completed_separation_mix` | Operational results on the original term characterize the completed-key product and row exchange. Must-termination recovers the full-input product. |
+| `ResultSeparation.returned_key_refutes_separation` | Two admissible closed stores with different values for a returned key yield completed evaluations. Evaluation inversion excludes all matching runs at the first key. |
+| `Typing.CT_ResultSepUniform`, `UniformResultSeparation.uniform_result_separates` | A common completed value implies native result separation at any well-scoped key. The rule separately requires ordinary typing for termination and the inner refinement. |
+| `ProgramInference.check_context_type` | For a separation target, the checker can certify a uniform literal through lets and equal-result branches when it can establish the inner type. It can also open dependent arrow results, preserve their keys and use `ResultSeparationTyping.result_separation_subtype` to forget a separation constraint. |
+| `RelationalEffects.effect_let_sound` | Two independently completed state-passing calls can be composed under a relational precondition on initial states and arguments and a postcondition on both returned observations and final states. `H8StatePassing.client_realizes_effect` instantiates this rule on the CoreLang client. The effect evidence currently lives outside the bidirectional typing interface. |
+
+Two tests exercise the public checker on an open application. In
+`SeparatedApplication.check_named_key` an abstract callback supplies a
+dependent separation contract. In `UniformClient.direct_result_check` the
+callback has an ordinary arrow contract. The checker establishes separation
+because the client evaluates the callback and returns 7. The corresponding
+`direct_result_derivation` is evidence for the native target. The wrong
+inner return test demonstrates checker failure without asserting a security
+counterexample.
+
+### Reproduction
+
+The baseline and implementation were built with Rocq 9.1.1 and stdpp
+revision `217a887d0c954901247169ec9f0d28d8a2531350`. The baseline was
+`f110a451e8fe1518ae75eb2c5892279019a39feb`. The subsequent base update
+`e688d75` changed repository delivery instructions. With that toolchain
+active, run the following Bash commands from the repository root.
+
+```bash
+rocq makefile -f _CoqProject -o Makefile
+make -j4
+loadpath=()
+while read -r flag path name; do
+  if [[ "$flag" == -R ]]; then loadpath+=(-R "$path" "$name"); fi
+done < _CoqProject
+rocq check -silent "${loadpath[@]}" ContextTyping.Soundness \
+  ContextTypingExamples.DependentApplication ContextTypingExamples.SeparationModes \
+  ContextTypingExamples.H8StatePassing Denotation.ResultSeparation \
+  Denotation.UniformResultSeparation Denotation.ResultSeparationTransport \
+  ContextTyping.ResultSeparationTyping ContextTypeLanguage.IndexedTypeExamples
+```
+
+For the existing Python prototype, install
+`notes/fiber_refinement/requirements.txt` in a virtual environment, then
+run `python -m unittest discover -s notes/fiber_refinement -v`.
+All 14 tests passed with z3-solver 4.12.5.0.
+
+`Print Assumptions total_separation_iff` reports a closed theorem.
+`Fundamental` uses the repository's functional and propositional
+extensionality, proof irrelevance, classical excluded middle and
+constructive indefinite description. The native uniform-return checker
+constructs Rocq proofs. It does not invoke an external solver.
+
+### Benchmark status and remaining proofs
+
+| Evaluation group | Required | Established by the new checker on full benchmark targets |
+| --- | ---: | ---: |
+| Positive NI/GNI programs | 17 | 0 |
+| Negative programs with validated counterexamples | 5 | 0 |
+
+All 22 full-target invocations are outstanding. There are no per-benchmark
+timings, solver invocations or reconstruction rates to report. Rebuilding
+the existing benchmark theorems measures a different operation.
+
+The type-level Dot proof still needs a let-transport theorem for the
+substituted inner denotation on every projected input fiber. The native
+Result Separation formula and its operational completed-result
+characterization also need a general equivalence on arbitrary projected
+worlds. The termination-insensitive relation lacks a complete executable
+typing judgment. Higher-order effect annotations, constructive GNI
+witness search, proof reconstruction for quantified verification
+conditions, and checker-produced negative benchmark evidence remain open.
