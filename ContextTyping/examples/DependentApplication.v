@@ -41,6 +41,14 @@ Example inferred_separation :
   has_context_type concrete_Φ ∅ environment call target.
 Proof. exact (check_context_type_sound environment call target check_instantiated_contract). Qed.
 
+Example check_named_key :
+  check_context_type environment call (CTResultSep {[LVFree 2%positive]} argument) = true.
+Proof. reflexivity. Qed.
+
+Example use_inner_contract :
+  check_context_type environment call (cty_open 0 2%positive argument) = true.
+Proof. reflexivity. Qed.
+
 Example unrelated_key :
   check_context_type environment call (CTResultSep {[LVFree 3%positive]} argument) = false.
 Proof. reflexivity. Qed.

@@ -150,6 +150,7 @@ ContextTyping/theories/CallbackExecution.v
 ContextTyping/theories/RelationalEffects.v
 ContextTyping/theories/ContextLookup.v
 ContextTyping/theories/ContextSynthesis.v
+ContextTyping/theories/ResultSeparationTyping.v
 ContextTyping/theories/ProgramInference.v
 ContextTyping/theories/SynthesisObservations.v
 

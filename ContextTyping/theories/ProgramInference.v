@@ -1,6 +1,7 @@
 From ContextTyping Require Export ContextSynthesis.
-From ContextTyping Require Import TypingRegular.
+From ContextTyping Require Import TypingRegular ResultSeparationTyping.
 From ContextTypeLanguage Require Import WF.
+From ContextBase Require Import BaseTactics.
 From ContextBasicDenotation Require Import BasicTypingFormula.
 From ContextLogic Require Import FormulaConnectives FormulaSemantics.
 From ContextAlgebra Require Import ResourceInterfaceFacts.
@@ -12,6 +13,11 @@ Import ListNotations.
 Lemma closed_contract_open B x : basic_context_ty ∅ B -> cty_open 0 x B = B.
 Proof. intro H. apply (cty_open_above_lc_fresh 0); [lia|eapply basic_context_ty_lc; eauto|].
   pose proof (basic_context_ty_fv_subset _ _ H). set_solver. Qed.
+Lemma opened_separation_closed_inner X τ x :
+  basic_context_ty ∅ τ ->
+  cty_open 0 x (CTResultSep X τ) = CTResultSep (lvars_open 0 x X) τ.
+Proof. intro H. cbn [cty_open]. now rewrite closed_contract_open. Qed.
+
 Lemma weaken_contract Γ A : basic_context_ty ∅ A -> wf_context_ty Γ A.
 Proof. intro H. eapply wf_context_ty_at_mono_env; [|exact H]; set_solver. Qed.
 Lemma extend_context Γ x A (HΓ : basic_ctx ∅ Γ) (HA : basic_context_ty ∅ A) :
@@ -182,7 +188,12 @@ Ltac bidirectional dir :=
       lazymatch dir with
       | checking =>
           let d := synth_child G e in
-          lazymatch d with @existT _ _ _ ?de => exact de end
+          lazymatch d with @existT _ _ _ ?de =>
+            first [exact de | eapply forget_result_separation; exact de |
+              let h := fresh "instantiated_contract" in pose proof de as h;
+              rewrite opened_separation_closed_inner in h by check_contract;
+              base_swap_normalize;
+              first [exact h | eapply forget_result_separation; exact h]] end
       | synthesizing => lazymatch e with
         | tret (vfvar ?x) =>
             let A := contract_of_name G x in
