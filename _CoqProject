@@ -74,6 +74,7 @@ CoreLang/theories/OperationalProps.v
 CoreLang/theories/BranchSteps.v
 CoreLang/theories/NatIteration.v
 CoreLang/theories/IntegerOperations.v
+CoreLang/theories/IntegerExpressions.v
 CoreLang/theories/StrongNormalization.v
 CoreLang/theories/Sugar.v
 
@@ -171,11 +172,13 @@ ContextTyping/theories/ResultSeparationTyping.v
 ContextTyping/theories/ProgramInference.v
 ContextTyping/theories/CompletedApplication.v
 ContextTyping/theories/CompletedChecking.v
+ContextTyping/theories/IntegerChecking.v
 ContextTyping/theories/SynthesisObservations.v
 
 -R ContextTyping/examples ContextTypingExamples
 ContextTyping/examples/HypraSecureTyping.v
 ContextTyping/examples/HypraSecureVC.v
+ContextTyping/examples/HypraInteger.v
 ContextTyping/examples/HigherOrderNI.v
 ContextTyping/examples/FirstOrderNI.v
 ContextTyping/examples/SharedClosure.v

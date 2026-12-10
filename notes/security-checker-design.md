@@ -311,3 +311,19 @@ conditions, and the other two negative benchmarks remain open.
 For G6, both `Print Assumptions P4GNI.program_derivation` and
 `Print Assumptions P4GNI.open_input_observations` report that the
 proof is closed under the global context.
+
+### Open integer expressions and correlated guards
+
+`CoreLang.IntegerExpressions` describes an ANF fragment of CoreLang using
+signed literals, variables, addition, less-than branches and fresh lets.
+`integer_term_runs` proves that every final CoreLang observation is exactly
+the symbolic interpretation, and that this observation is reachable for
+every well-scoped integer input. `IntegerChecking.integer_world_result`
+lifts this result to every store admitted by an integer context, including
+worlds with extra columns. The public-result rule splits the symbolic paths,
+uses only the declared public equalities, and reconstructs arithmetic
+implications with Rocq's linear integer arithmetic tactic.
+
+`HypraInteger.dot_result` checks the original open N1 let and both guards
+against native Dot/Persist. The case remains outside the classified total
+until its Low-to-Low and exact-refinement targets have also been checked.
