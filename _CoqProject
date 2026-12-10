@@ -208,3 +208,4 @@ ContextTyping/examples/OverwriteFrame.v
 ContextTyping/theories/IterationContracts.v
 CoreLang/theories/IndexedList.v
 ContextTyping/examples/PrivateLength.v
+ContextTyping/examples/ExceptionTraversal.v

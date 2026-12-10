@@ -13,12 +13,14 @@ Inductive effect_type :=
 | EffectArrow (argument result : effect_type)
 | SameUnit
 | PreservingArrow (state : ty) (invariant : positive)
-| ExactNat (n : nat).
+| ExactNat (n : nat)
+| PublicBool.
 #[global] Instance effect_type_eq_dec : EqDecision effect_type.
 Proof. solve_decision. Defined.
 Fixpoint erase_effect A :=
   match A with
   | PublicNat | SecretNat | ExactNat _ => TBase TNat | SameUnit => TBase TUnit
+  | PublicBool => TBase TBool
   | PreservingArrow T _ => TArrow T T
   | EffectData T _ => T | EffectArrow a b => TArrow (erase_effect a) (erase_effect b)
   end.
@@ -33,6 +35,7 @@ Fixpoint related_value (M : effect_model) T a b : Prop :=
   closed_argument a /\ closed_argument b /\
   match T with
   | PublicNat => exists n, a = vnat n /\ b = vnat n
+  | PublicBool => exists flag, a = vconst (cbool flag) /\ b = vconst (cbool flag)
   | ExactNat n => a = vnat n /\ b = vnat n
   | SameUnit => a = vconst cunit /\ b = vconst cunit
   | SecretNat => (exists n, a = vnat n) /\ (exists n, b = vnat n)
@@ -96,7 +99,12 @@ Fixpoint infer_effect fuel (G : gmap atom effect_type) e :=
     | tret v => variable_effect G v
     | tapp f a => infer_call G f a
     | tmatch (vconst (cbool b)) yes no => infer_effect n G (if b then yes else no)
-    | tmatch (vfvar _) yes no => infer_selection G yes no
+    | tmatch (vfvar x) yes no =>
+      if decide (G !! x = Some PublicBool) then
+        let A := infer_effect n G yes in if decide (A = infer_effect n G no) then A else None
+      else infer_selection G yes no
+    | tprim op a => if decide (variable_effect G a = Some PublicNat) then
+      match op with op_eq0 => Some PublicBool | op_plus1 | op_minus1 => Some PublicNat | _ => None end else None
     | tlete rhs body =>
         match infer_effect n G rhs with
         | None => None
@@ -158,8 +166,14 @@ Proof.
     + now apply map_Forall_insert_2.
     + now apply map_Forall_insert_2.
     + exact (effect_inputs_insert M G s t x A a b rows R).
+  - destruct decide as [Ha|]; try discriminate.
+    destruct (variable_effect_sound M G s t a PublicNat Cs Ct rows Ha) as [_ [_ [k [left right]]]].
+    rewrite msubst_tprim,left in Ru. rewrite msubst_tprim,right in Rv.
+    apply reduction_prim_const in Ru as [c [P ->]]. apply reduction_prim_const in Rv as [d [Q ->]].
+    destruct op; try discriminate; injection E as <-; inversion P; inversion Q; subst.
+    all: cbn [related_value]; repeat split; first [reflexivity|apply LC_const|eexists; auto].
   - unfold infer_call in E.
-    destruct (variable_effect G f) as [[| |Y i|A B| |Y i|k]|] eqn:F; try discriminate;
+    destruct (variable_effect G f) as [[| |Y i|A B| |Y i|k|]|] eqn:F; try discriminate;
       destruct (variable_effect G a) as [C|] eqn:Ha; try discriminate;
       destruct decide as [<-|]; try discriminate; injection E as <-.
     + destruct (variable_effect_sound M G s t f (EffectArrow A B) Cs Ct rows F) as [_ [_ call]].
@@ -169,7 +183,14 @@ Proof.
       rewrite msubst_tapp in Ru,Rv. split; [exact (returned_closed _ _ _ Cf Ca Ru)|].
       split; [exact (returned_closed _ _ _ Cg Cb Rv)|]. eapply Pr; [eapply Pl; eassumption|exact Rv].
   - destruct b as [c|guard| | | ]; try discriminate.
-    2: { destruct p as [a| | | | ], q as [b| | | | ]; try discriminate.
+    2: { destruct decide as [shared|different].
+      { destruct decide as [both|]; try discriminate.
+        destruct (variable_effect_sound M G s t (vfvar guard) PublicBool Cs Ct rows shared) as [_ [_ [flag [K J]]]].
+        rewrite msubst_tmatch,K in Ru. rewrite msubst_tmatch,J in Rv.
+        apply lc_match_iff_parts in L as [_ [Lp Lq]]. destruct flag.
+        - apply reduction_match_true in Ru,Rv. exact (IH G p T E Lp M s t Ds Dt Cs Ct Ls Lt rows u v Ru Rv).
+        - apply reduction_match_false in Ru,Rv. rewrite both in E. exact (IH G q T E Lq M s t Ds Dt Cs Ct Ls Lt rows u v Ru Rv). }
+      destruct p as [a| | | | ], q as [b| | | | ]; try discriminate.
       unfold infer_selection in E. destruct (variable_effect G a) as [A|] eqn:Ha; try discriminate.
       destruct (variable_effect G b) as [B|] eqn:Hb; try discriminate. destruct decide as [<-|]; try discriminate.
       destruct (independent_contract A) eqn:I; try discriminate. injection E as <-.

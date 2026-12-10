@@ -172,7 +172,7 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 12 (H3, H4, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, N1, N4) |
+| Positive NI/GNI programs | 17 | 13 (H1, H3, H4, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, N1, N4) |
 | Negative programs with validated counterexamples | 5 | 4 (G2, G5, H7, N3) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining six full targets have no direct checker verdict.
+correspondence. The remaining five full targets have no direct checker verdict.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -542,3 +542,33 @@ or allowing the step to return a secret counter gives Unknown (0.001 s
 each). Total mode returns Unknown in less than 0.001 s at displayed
 precision. The generic iteration theorem, list indexing, completed check
 and heap correspondence are closed under the global context.
+
+### Exception-aware traversal
+
+H1 uses the same recursive accumulator check as H2 and composes its
+result with a final field read. The accumulator holds the actual number
+of calls, an injective error tag and the state returned by the callback.
+On a live iteration the program reads the next private element, invokes
+the curried callback on the current state, and stores the new answer.
+Once an exception is present, the remaining iterator steps return the
+same accumulator without further reads or callback invocations.
+The public Boolean rule checks both arms of a synchronized conditional.
+The exception contract permits different final private states.
+
+The checked term is `ExceptionTraversal.program`. Its Dot key contains
+the list length and a ghost encoding of the requested observation field
+and initial public state. The complete private list and state stay in
+other columns. `callback_binding` derives the input arrow from the source
+contract; only valid element and state representations enter its premise.
+`source_rows` establishes the remaining context obligations.
+`source_observations` proves correspondence in both directions, including
+a partial callback or early exception. `public_components` proves that
+agreement at all public field choices is equivalent to equality of the
+full (count, exception, public state) tuple.
+
+The completed check took 0.009 s in Rocq 9.1.1. Removing the exception
+agreement annotation returned Unknown in 0.051 s. Total mode returned
+Unknown in less than 0.001 s at the displayed precision. No solver call
+or exact callback summary was needed for typing. The generic inference
+and let composition, H1 verdict, callback introduction, source
+correspondence and field equivalence are closed under the global context.
