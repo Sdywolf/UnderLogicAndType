@@ -1,7 +1,7 @@
 From ContextTyping Require Export ObservationTyping.
 From Denotation Require Import Context TypeDenote TypeEquivCore.
 From ContextBasicDenotation Require Import StoreTyping.
-From ContextAlgebra Require Import ResourceInterface ResourceInterfaceFacts.
+From ContextAlgebra Require Import ResourceInterface ResourceInterfaceFacts ResultSeparation.
 From ContextLogic Require Import FormulaNoninterference.
 
 Local Notation W := (WfWorld (V := value)).
@@ -264,6 +264,19 @@ Proof.
     + apply output_binding.
 Qed.
 End Separation.
+
+(** The resource interpretation applies only with evidence of at least one
+    completed observation. No empty world is constructed in the bridge. *)
+Theorem resource_separated_completed
+    {K A : Type} `{Countable K} `{Countable A}
+    h o (distinct : h <> o) (R : K -> A -> Prop) (ne : exists k v, R k v) :
+  res_models (result_relation h o R ne) (ctx_denote (separated h o)) <->
+  result_product R (completed_key R).
+Proof.
+  rewrite completed_product_iff_exchange.
+  rewrite (@separated_result_iff K A _ _ _ _ h o distinct R ne).
+  unfold result_exchange. firstorder.
+Qed.
 
 Definition separated_GNI {I A} `{Countable I} `{Countable A}
     (low : I -> I -> Prop) (p : I -> computation A) :=
