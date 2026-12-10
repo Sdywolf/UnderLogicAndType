@@ -158,6 +158,7 @@ ContextTyping/examples/SharedClosure.v
 ContextTyping/examples/SeparationModes.v
 ContextTyping/examples/NativeGenerators.v
 ContextTyping/examples/NativeCallbacks.v
+ContextTyping/examples/DependentApplication.v
 ContextTyping/examples/ServiceTyping.v
 ContextTyping/examples/H8StatePassing.v
 ContextTyping/examples/SynthesisBenchmarks.v

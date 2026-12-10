@@ -62,6 +62,32 @@ Proof. pose proof (closed_contract_open B x HB) as E. rewrite <- E.
     inversion F; inversion X; subst; eapply TT_App; eassumption.
   - pose proof (basic_context_ty_fv_subset _ _ HA). pose proof (basic_context_ty_fv_subset _ _ HB). set_solver.
 Qed.
+(** Instantiate a dependent result at the symbolic argument. The original
+    closed-codomain rule remains useful under cofinite binders, where its
+    conclusion avoids computing an opening on an abstract fresh name. *)
+Lemma infer_dependent_application Γ f x A B
+    (closed : basic_context_ty ∅ (CTArrow A B))
+    (fresh_arg : x ∉ fv_value f)
+    (Hf : has_context_type concrete_Φ ∅ Γ (tret f) (CTArrow A B))
+    (Hx : has_context_type concrete_Φ ∅ Γ (tret (vfvar x)) A) :
+  has_context_type concrete_Φ ∅ Γ (tapp f (vfvar x)) (cty_open 0 x B).
+Proof.
+  destruct closed as [HA HB].
+  pose proof (typing_erase _ _ _ _ Hf) as F.
+  pose proof (typing_erase _ _ _ _ Hx) as X.
+  apply (CT_AppFun concrete_Φ ∅ Γ A B f x); try assumption.
+  - destruct (typing_wf _ _ _ _ Hf) as [HΓ _]. split; [exact HΓ|]. split.
+    + pose proof (basic_typing_contains_fv_tm _ _ _ X) as Hdom.
+      cbn [fv_tm fv_value] in Hdom.
+      eapply wf_context_ty_at_mono_env;
+        [|eapply (wf_context_ty_at_open_at 0 ∅ B x); [set_solver|exact HB]].
+      set_solver.
+    + rewrite cty_open_preserves_erasure.
+      inversion F; inversion X; subst; eapply TT_App; eassumption.
+  - pose proof (wf_context_ty_at_fv_subset _ _ _ HA).
+    pose proof (wf_context_ty_at_fv_subset _ _ _ HB). set_solver.
+Qed.
+
 Lemma infer_let Γ a b A B (HΓ : basic_ctx ∅ Γ) (HB : basic_context_ty ∅ B)
     (Ha : has_context_type concrete_Φ ∅ Γ a A)
     (Hbody : forall x, x ∉ ctx_dom Γ ->
@@ -166,10 +192,15 @@ Ltac bidirectional dir :=
             let d := synth_child G (tret f) in
             lazymatch d with @existT _ _ ?F ?df =>
               lazymatch eval hnf in F with CTArrow ?A ?C =>
-                apply (infer_application G f x A C);
-                  [check_context|check_contract|check_contract|
-                   cbn [fv_value]; first [rewrite not_elem_of_singleton; congruence|
-                     cbn [ctx_dom] in *; set_solver]|exact df|bidirectional checking] end end
+                first [
+                  apply (infer_application G f x A C);
+                    [check_context|check_contract|check_contract|
+                     cbn [fv_value]; first [rewrite not_elem_of_singleton; congruence|
+                       cbn [ctx_dom] in *; set_solver]|exact df|bidirectional checking]
+                | apply (infer_dependent_application G f x A C);
+                    [check_contract
+                    | cbn [fv_value]; set_solver
+                    | exact df | bidirectional checking] ] end end
         end
       end
   end].
