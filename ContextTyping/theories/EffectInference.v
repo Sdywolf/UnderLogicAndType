@@ -240,3 +240,15 @@ Proof.
        (state_call_intro _ _ _ _ _ lt Rh Rv)) as [l [r [k [o [-> [-> E]]]]]].
   eapply post. exact E.
 Qed.
+
+Lemma curried_results M A B R f g : closed_argument f -> closed_argument g ->
+  (forall a b x y u v, related_value M A a b -> related_value M B x y ->
+   steps (state_call f a x) (tret u) -> steps (state_call g b y) (tret v) -> related_value M R u v) ->
+  related_value M (EffectArrow A (EffectArrow B R)) f g.
+Proof.
+  intros F G calls. split; [exact F|]. split; [exact G|]. intros a b args l r L E.
+  destruct (related_closed _ _ _ _ args) as [Aa Ab].
+  split; [exact (returned_closed _ _ _ F Aa L)|]. split; [exact (returned_closed _ _ _ G Ab E)|].
+  intros x y uxy u v U V. destruct (related_closed _ _ _ _ uxy) as [[_ X] [_ Y]].
+  exact (calls _ _ _ _ _ _ args uxy (state_call_intro _ _ _ _ _ X L U) (state_call_intro _ _ _ _ _ Y E V)).
+Qed.

@@ -172,7 +172,7 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 14 (H1, H3, H4, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, N1, N2, N4) |
+| Positive NI/GNI programs | 17 | 15 (H1, H3, H4, H5, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, N1, N2, N4) |
 | Negative programs with validated counterexamples | 5 | 4 (G2, G5, H7, N3) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining four full targets have no direct checker verdict.
+correspondence. The remaining three full targets have no direct checker verdict.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -606,3 +606,31 @@ seed with x = 99 returned Unknown (0.008 s and 0.046 s respectively).
 The operational loop theorem, invariant induction, checker verdict and
 source correspondence are closed under the global context. The world
 typing proof uses inherited proof irrelevance.
+
+### H5 modular memoization
+
+`MemoTraversal.cache_checked` checks the open client in completed mode.
+It invokes the callback on zero to seed the cache, including for an empty
+request list. Each subsequent iteration compares the requested key with
+the cached key. A hit reuses the saved answer and private state. A miss
+calls the callback and saves the new answer and private state. The state
+retains all previous frames, so an arbitrary public index reads an
+answer from the actual ordered output. `all_answers` proves that agreement
+on these observations is equivalent to equality of the whole answer list
+at the shared public length.
+
+The modular premise says that every completed callback on key q returns
+g(q), for one shared function g. It permits partial, nondeterministic
+callbacks and different private states. `callback_binding` derives the
+checked contract from this premise. `source_observations` relates runs to
+the original memoization client in both directions. The program uses
+ordinary CoreLang applications and lets to evaluate the cache operations.
+`StateExpressions.reader_exact` proves the compilation of record
+expressions preserves every completed outcome.
+
+In one Rocq 9.1.1 run the verdict tactics took 0.120 s for the completed
+check, less than 0.001 s for total-mode Unknown, and 0.061 s for Unknown
+after removing the response contract. The six audited theorems covering
+expression evaluation, saving a frame, the verdict, callback binding,
+source observations and full-list equivalence are closed under the
+global context.
