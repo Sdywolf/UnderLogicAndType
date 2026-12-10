@@ -79,6 +79,7 @@ ContextTypeLanguage/theories/SyntaxRegular.v
 ContextTypeLanguage/theories/TypeOpen.v
 ContextTypeLanguage/theories/LtyEnv.v
 ContextTypeLanguage/theories/WF.v
+ContextTypeLanguage/theories/IndexedTypeExamples.v
 
 ContextBasicDenotation/theories/Notation.v
 ContextBasicDenotation/theories/StoreTyping.v
@@ -106,7 +107,9 @@ Denotation/theories/ResultSeparation.v
 Denotation/theories/TypeEquivTermResult.v
 Denotation/theories/TypeEquivFiberTransport.v
 Denotation/theories/TypeEquivFiberBaseCore.v
+Denotation/theories/IndexedTypeLaws.v
 Denotation/theories/TypeEquivFiberBaseProjected.v
+Denotation/theories/ResultSeparationTransport.v
 Denotation/theories/TypeEquivBody.v
 Denotation/theories/TypeEquivArrow.v
 Denotation/theories/TypeEquivWand.v

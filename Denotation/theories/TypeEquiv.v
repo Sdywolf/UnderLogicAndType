@@ -18,6 +18,8 @@ From Denotation Require Import
   TypeEquivTLet.
 From CoreLang Require Import StrongNormalization.
 
+From Denotation Require Import IndexedTypeLaws ResultSeparationTransport.
+
 Section TypeDenote.
 
 Lemma ty_static_guard_relevant_of_full
@@ -633,7 +635,7 @@ Proof.
     pose proof (ty_denote_gas_guard_of_zero
       Σ τ e2 m Hzero_tgt) as Hguard_tgt.
     repeat rewrite res_models_and_iff in Hguard_tgt.
-    destruct τ as [b φ|b φ|τ1 τ2|τ1 τ2|τ1 τ2|τx τr|τx τr|τ1];
+    destruct τ as [b φ|b φ|τ1 τ2|τ1 τ2|τ1 τ2|τx τr|τx τr|τ1|op X inner];
       cbn [ty_denote_gas ty_guard_formula] in Hm |- *;
       unfold ty_guard_formula in Hm |- *;
       repeat rewrite res_models_and_iff in Hm |- *;
@@ -658,6 +660,17 @@ Proof.
         |exact Hzero_tgt
         |exact Htgt_to_src
         |exact Hbody].
+    + destruct op.
+      apply res_models_and_iff in Hbody as [Hinner Hsep]. apply res_models_and_iff. split.
+      * eapply IH; [|exact Hinner]. destruct Hequiv as [He [Ht [Hsrc Htgt]]].
+        split; [exact He|]. split; [exact Ht|]. split.
+        -- eapply indexed_inner_guard. exact Hsrc.
+        -- eapply indexed_inner_guard. exact Htgt.
+      * eapply result_separation_transport; [|exact Hsep].
+        apply typed_fiber_equiv_of_tm_equiv.
+        -- exact (typed_total_equiv_tm_equiv _ _ _ _ _ Hequiv).
+        -- exact (typed_total_equiv_source_zero _ _ _ _ _ Hequiv).
+        -- exact Hzero_tgt.
 Qed.
 
 Lemma ty_denote_gas_tapp_fun_result_alias

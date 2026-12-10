@@ -23,3 +23,25 @@ Example different_argument :
   check_context_type environment body (cty_open 0 3%positive result) = false.
 Proof. reflexivity. Qed.
 End DependentApplication.
+
+(** The callback implementation is abstract. Its argument selects the key of
+    the native result contract, and opening that contract must keep the key. *)
+Module SeparatedApplication.
+Definition argument := CTOver TNat qual_top.
+Definition signature := CTArrow argument (CTResultSep {[LVBound 0]} argument).
+Definition environment := CtxComma (CtxBind 1%positive signature)
+                                   (CtxBind 2%positive argument).
+Definition call := tapp (vfvar 1%positive) (vfvar 2%positive).
+Definition target := cty_open 0 2%positive (CTResultSep {[LVBound 0]} argument).
+
+Example check_instantiated_contract : check_context_type environment call target = true.
+Proof. reflexivity. Qed.
+
+Example inferred_separation :
+  has_context_type concrete_Φ ∅ environment call target.
+Proof. exact (check_context_type_sound environment call target check_instantiated_contract). Qed.
+
+Example unrelated_key :
+  check_context_type environment call (CTResultSep {[LVFree 3%positive]} argument) = false.
+Proof. reflexivity. Qed.
+End SeparatedApplication.
