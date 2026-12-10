@@ -172,7 +172,7 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 15 (H1, H3, H4, H5, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, N1, N2, N4) |
+| Positive NI/GNI programs | 17 | 16 (H1, H3, H4, H5, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, G7, N1, N2, N4) |
 | Negative programs with validated counterexamples | 5 | 4 (G2, G5, H7, N3) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining three full targets have no direct checker verdict.
+correspondence. The remaining two full targets have no direct checker verdict.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -634,3 +634,37 @@ after removing the response contract. The six audited theorems covering
 expression evaluation, saving a frame, the verdict, callback binding,
 source observations and full-list equivalence are closed under the
 global context.
+
+### G7 masked linked-list traversal
+
+The public fiber key is the traversal length. The private column contains
+the complete immutable input list encoded with zero for nil and a
+positive natural for each cons. Each iteration takes the head and tail,
+adds the signed head to the running sum, draws an unbounded integer,
+XORs it with the sum, and constructs a fresh cons whose tail is the
+previous output. The program returns one scalar encoding the entire
+ordered result. `PackedList.list_code_injective` and
+`MaskedTraversal.codes_injective` establish injectivity, including for
+empty lists and negative elements. `heap_observations` relates all
+completed runs in both directions to source pointer traversal and
+allocation at fresh nodes in the output heap.
+
+`FullDraw` is a library contract on one unary mask operation. Its XOR
+instance constructs a matching integer for every requested output at
+the current sum. The code for XOR is a fixed point on signed bit pairs
+derived from existing CoreLang operators. Its correctness theorem holds
+for all signed inputs. `match_iteration` lifts the local witness through
+a loop. At every step it extends the same matching execution, preserving
+the whole public prefix while its private accumulator can differ.
+The checker checks the public length and applies this rule under native
+Dot and Result Separation. The rule works for all private scalar inputs,
+including length and list encodings that did not originate from a source
+list. Source equivalence uses the actual length of the represented list.
+
+In one Rocq 9.1.1 run the completed and total-mode verdicts took 0.155 s
+and 0.004 s to elaborate. Erasing the public length or replacing the
+draw with identity gave Unknown in 0.038 s and 0.002 s respectively.
+All four verdict tactics took less than 0.001 s. The XOR computation,
+draw contract, relational induction, computed verdict, source and heap
+correspondences are closed under the global context. The world-level
+fiber typing theorem inherits proof irrelevance.
