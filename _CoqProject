@@ -28,6 +28,7 @@ ContextStore/Store.v
 ContextQualifier/theories/Qualifier.v
 ContextQualifier/theories/SupportPadding.v
 
+ContextAlgebra/theories/ResultSeparation.v
 ContextAlgebra/theories/ResourceCore.v
 ContextAlgebra/theories/ResourceAlgebra.v
 ContextAlgebra/theories/ResourceExtension.v
@@ -101,6 +102,7 @@ Denotation/theories/TypeEquivCore.v
 Denotation/theories/DenotationSetMapFacts.v
 Denotation/theories/ResultFirstOpen.v
 Denotation/theories/TypeEquivTermBase.v
+Denotation/theories/ResultSeparation.v
 Denotation/theories/TypeEquivTermResult.v
 Denotation/theories/TypeEquivFiberTransport.v
 Denotation/theories/TypeEquivFiberBaseCore.v
@@ -153,6 +155,7 @@ ContextTyping/examples/HypraSecureVC.v
 ContextTyping/examples/HigherOrderNI.v
 ContextTyping/examples/FirstOrderNI.v
 ContextTyping/examples/SharedClosure.v
+ContextTyping/examples/SeparationModes.v
 ContextTyping/examples/NativeGenerators.v
 ContextTyping/examples/NativeCallbacks.v
 ContextTyping/examples/ServiceTyping.v
