@@ -76,3 +76,17 @@ When creating a pull request, explicitly specify both the base repository and th
 Before creating a pull request, verify that the head branch belongs to this fork and that its changes are relative to `noninterference`. After creation, verify the actual base repository and base branch.
 
 If the intended repository or branch cannot be accessed, stop and report the problem instead of falling back to the upstream repository.
+
+### Mandatory Pull Request Delivery
+
+For every implementation task that modifies repository files:
+
+1. Commit all task-related changes.
+2. Push the implementation branch to the user's fork.
+3. Create a draft pull request targeting `Sdywolf/UnderLogicAndType:noninterference`.
+4. Verify that the pull request exists on GitHub and that its base repository, base branch, and head branch are correct.
+5. Return the pull request URL in the final response.
+
+A successful commit or push alone does not constitute successful task delivery.
+
+If PR creation fails, inspect the error, check whether the PR already exists, and retry when appropriate. If the failure persists, report the task as publication-blocked rather than completed.
