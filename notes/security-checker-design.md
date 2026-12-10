@@ -1,0 +1,544 @@
+# Checking NI and GNI on open CoreLang terms
+
+## Baseline
+
+The starting revision of `noninterference` is
+`f110a451e8fe1518ae75eb2c5892279019a39feb`. `Syntax.context_ty` has
+Over, Under, intersection, union, sum, arrow, separating arrow and
+persistence. `Typing.sub_type_under` is semantic entailment at equal
+erasure. `Soundness.Fundamental` is parameterized by a well-formed
+primitive context. Its totality guard is part of the meaning of every
+existing type. `ProgramInference.bidirectional` already handles open
+applications with closed function contracts. Its boolean failure has no
+semantic negation theorem. `ContextSynthesis.checked_numeric` recognizes
+a closed numeric fragment. Neither procedure establishes the general
+open-program relational judgment.
+
+The benchmark definition `ObservationTyping.GNI` quantifies over two
+completed observations. The operational relation for new checks is
+`tm_eval_in_store σ e v`, on the original CoreLang term. In particular,
+`SynthesisObservations` and the `residual` benchmark encodings do not
+supply the input to verification. The Python prototype uses symbolic
+integer terms and path conditions. Its SMT answers have no Rocq proof.
+
+## Declarative design
+
+Write R(i,v) for admissibility of input i and a completed evaluation to
+public observation v. For a public input condition l, restrict R to that
+fiber *before* projecting the secret key X. Let F(a,v) mean that some
+input in this restriction has key a and returns v. The full input key
+domain D consists of the projections of all admissible inputs. The
+completed domain C(a) is ∃v. F(a,v). Write O(v) = ∃a. F(a,v).
+
+| Judgment | Required coverage |
+| --- | --- |
+| Total result separation | Must-termination on each admissible input, inner type, and F(a,v) iff D(a) ∧ O(v) |
+| Termination-insensitive result separation | Inner completed-observation constraint and F(a,v) iff C(a) ∧ O(v) |
+| NI in a public fiber | Any two completed observations in the fiber are equal |
+
+The two products coincide when every admissible input has a completed
+execution. Existence of a completion alone does not imply must-termination.
+For an empty relation the completed product holds, but supplies neither an
+inhabited capability nor an Under proof. A singleton collection of
+capabilities also requires at least one completed key. Multiple observations
+inside that common capability are allowed. Key-based exchange coincides
+with exchange at a specified entire input when the key and public fiber
+identify that input. Otherwise it only gives a matching input in the same key
+class.
+
+For native types the proposed clauses are those of
+`ni-gni-context-types.tex` and `result-separation-gni.tex`. Both constructors
+preserve erasure and add X to the support at the depth of the surrounding
+type. Open and shift X at that depth, and recurse into the body at the
+same depth. The result binder belongs to the refinement inside the body.
+Closing a free index by a closed store removes that constant observation.
+Well-formedness requires X in scope and the inner type well formed.
+Dot interprets the *entire* inner judgment in each nonempty X-fiber.
+Separation conjoins the inner judgment with the applicable product above.
+Use `FFibVars` for Dot, and `tm_fiber_result_on` for a projected evaluation.
+The results must commute with environment restriction, opening, term
+equivalence and dependent arrow instantiation before transporting the
+existing fundamental theorem to the extended grammar.
+
+## Algorithm and obligations
+
+Synthesis returns an intermediate type and evidence. Checking first uses
+the directed rule for a known arrow, persistence, Dot or separation target.
+The general rule synthesizes and applies a proved subtype. For a dependent
+application, check the argument and open the codomain with its bound
+name. A separating application also needs a witness for the context
+product. Structural subtyping has recursive obligations, including
+contravariant domains, covariant instantiated codomains and a proof of
+refinement implication. A semantic Rocq qualifier outside the reified
+fragment leaves an outstanding implication.
+
+For each branch keep the guard and symbolic result in scope across lets.
+NI compares path pairs with independent choices. GNI requires a match in
+the first fiber for an observation of the second. One sufficient rule uses
+a shared upper bound on all reachable results and a lower bound covering
+that bound at *each* active key. A second rule validates a proposed witness
+against the transition relation. A quantified entailment may discharge
+either obligation if its proof reconstructs in Rocq. Refutation requires
+executions and, for GNI, evidence of nonreachability in the matching fiber.
+
+A higher-order state/effect contract relates two initial states and
+arguments to two final states and returns. Application consumes the
+relational argument premise. Sequential composition transports the
+postcondition as the precondition of the second call. H8 requires equal
+public projections after the first callback and equality of the boolean
+observation and public projections after the second. Function identity and
+captured state must survive the let; generating a fresh closure per call
+changes the joint observation. A recursive implementation additionally
+needs initialization, preservation across recursive calls, and exit.
+Total mode adds a well-founded decrease. Under claims in either mode need
+constructive reachability and cannot follow from a partial invariant.
+
+## Proof boundary and evaluation
+
+The proposed judgments and algorithm above are design obligations.
+`ObservationContexts.separated_result_iff` already identifies a nonempty,
+encoded two-column relation satisfying the separating context with row
+exchange. It is a resource-layer bridge. It does not provide a typing
+derivation for the term that produced the relation. The existing
+`LowContextType.low_context_ty_intro` gives an introduction rule at a
+returned variable, not the entire open-function NI equivalence.
+
+Source imports at baseline include classical choice/description,
+functional extensionality, propositional extensionality and proof
+irrelevance. Dependency use must be determined theorem by theorem with
+`Print Assumptions`. Repository-local source scans alone do not establish
+axiom-freedom. No solver response is a proof constant.
+
+A benchmark counts only when the checker is invoked on its open program,
+context and complete target. A missing invocation has no checker result
+or timing. Keep inherited regression results separate from this count.
+
+## Implemented and checked
+
+| Entry point | What the check establishes |
+| --- | --- |
+| `Syntax.CTResultSep`, `IndexedTypeLaws.result_sep_denote_iff` | Native total-correctness type with a key at the surrounding binder depth. The inner judgment and separation on the fresh result extension are both required. |
+| `ResultSeparationTransport.result_separation_transport` | Projected result equality transports the separating assertion across CoreLang terms. The extended let, application and substitution proofs use the existing fundamental theorem statement. |
+| `ResultSeparation.total_separation_iff`, `completed_separation_mix` | Operational results on the original term characterize the completed-key product and row exchange. Must-termination recovers the full-input product. |
+| `ResultSeparation.returned_key_refutes_separation` | Two admissible closed stores with different values for a returned key yield completed evaluations. Evaluation inversion excludes all matching runs at the first key. |
+| `Typing.CT_ResultSepUniform`, `UniformResultSeparation.uniform_result_separates` | A common completed value implies native result separation at any well-scoped key. The rule separately requires ordinary typing for termination and the inner refinement. |
+| `ProgramInference.check_context_type` | For a separation target, the checker can certify a uniform literal through lets and equal-result branches when it can establish the inner type. It can also open dependent arrow results, preserve their keys and use `ResultSeparationTyping.result_separation_subtype` to forget a separation constraint. |
+| `RelationalEffects.effect_let_sound` | Two independently completed state-passing calls can be composed under a relational precondition on initial states and arguments and a postcondition on both returned observations and final states. `H8StatePassing.client_realizes_effect` instantiates this rule on the CoreLang client. The effect evidence currently lives outside the bidirectional typing interface. |
+
+Two tests exercise the public checker on an open application. In
+`SeparatedApplication.check_named_key` an abstract callback supplies a
+dependent separation contract. In `UniformClient.direct_result_check` the
+callback has an ordinary arrow contract. The checker establishes separation
+because the client evaluates the callback and returns 7. The corresponding
+`direct_result_derivation` is evidence for the native target. The wrong
+inner return test demonstrates checker failure without asserting a security
+counterexample.
+
+### Reproduction
+
+The baseline and implementation were built with Rocq 9.1.1 and stdpp
+revision `217a887d0c954901247169ec9f0d28d8a2531350`. The baseline was
+`f110a451e8fe1518ae75eb2c5892279019a39feb`. The subsequent base update
+`e688d75` changed repository delivery instructions. With that toolchain
+active, run the following Bash commands from the repository root.
+
+```bash
+rocq makefile -f _CoqProject -o Makefile
+make -j4
+loadpath=()
+while read -r flag path name; do
+  if [[ "$flag" == -R ]]; then loadpath+=(-R "$path" "$name"); fi
+done < _CoqProject
+rocq check -silent "${loadpath[@]}" ContextTyping.Soundness \
+  ContextTypingExamples.Webstore ContextTypingExamples.P4GNI ContextTypingExamples.DependentApplication ContextTypingExamples.SeparationModes \
+  ContextTypingExamples.H8StatePassing Denotation.ResultSeparation \
+  Denotation.ProjectedResultProduct Denotation.IndexedTypeEquivalence \
+  Denotation.UniformResultSeparation Denotation.ResultSeparationTransport \
+  ContextTyping.ResultSeparationTyping ContextTypeLanguage.IndexedTypeExamples
+```
+
+For the existing Python prototype, install
+`notes/fiber_refinement/requirements.txt` in a virtual environment, then
+run `python -m unittest discover -s notes/fiber_refinement -v`.
+All 14 tests passed with z3-solver 4.12.5.0.
+
+`Print Assumptions total_separation_iff` reports a closed theorem.
+`Fundamental` uses the repository's functional and propositional
+extensionality, proof irrelevance, classical excluded middle and
+constructive indefinite description. The native uniform-return checker
+constructs Rocq proofs. It does not invoke an external solver.
+
+### Benchmark status and remaining proofs
+
+| Evaluation group | Required | Established by the new checker on full benchmark targets |
+| --- | ---: | ---: |
+| Positive NI/GNI programs | 17 | 12 (H3, H4, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, N1, N4) |
+| Negative programs with validated counterexamples | 5 | 4 (G2, G5, H7, N3) |
+
+For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
+`check_security_type CompletedExecutions environment program target`.
+The context binds a symbolic signed integer using the existing sign and
+magnitude accessor representation. Its target is native Result Separation
+of the natural observation from the secret input. The code performs the
+signed comparison at runtime, then chooses 1 or 2 in one order or the
+other. `BranchCoverage.infer_coverage` synthesizes the common range from
+the code, checking both inclusions for the two arms. Let prefixes retain
+their original evaluation. The proof requires a completed execution to
+obtain a matching witness. There are no solver calls or supplied benchmark
+invariants. `P4GNI.program_derivation` reconstructs the typing evidence.
+`open_input_observations`, `signed_inputs_cover` and
+`each_encoded_input_completes` establish observation correspondence and
+inhabitation for every signed input. The source equivalence is checked
+separately from type inference. The total checker returns Unknown for
+this program. In one Rocq 9.1.1 `-time` run, elaborating, proving and
+closing the completed status test took 0.046 s in total. The corresponding
+total-mode status test took 0.004 s to the displayed precision.
+
+For N4 (Webstore), `Webstore.direct_check` verifies the native
+`CTDot {product_id} (CTPersist number)` target in completed mode. The
+symbolic program allocates two cells, updates each address and reads the
+first. Both inputs are ordinary Over bindings. The array is a CoreLang
+read function and updates return a new read function. The verifier
+normalizes deterministic let, beta and match redexes on the open term.
+It checks that the returned symbolic variable belongs to the public key.
+A finite search budget can produce Unknown. Every successful reduction
+has a proof covering all closed input substitutions. The separate
+`allocated_heap_observations` theorem relates the result to allocation
+at any two fresh consecutive heap addresses, including heaps with other
+cells. This check has no SMT calls, callback assumptions or annotations.
+One Rocq `-time` run took 0.341 s to elaborate, prove and close the
+completed status and 0.008 s for the total-mode Unknown. Print Assumptions
+reports inherited proof irrelevance for the derivation and the heap
+correspondence. The remaining six full targets have no direct checker verdict.
+
+For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
+checker on an open recursive CoreLang loop. A public address reads one of
+four final fields. `source_observations` covers every address and every
+signed input. `full_source_NI_iff` proves that agreement at all addresses
+is equivalent to agreement of complete source tuples. The generic checker
+picks a free nonpublic column and replays two completed executions.
+`reported_source_rows` checks that its concrete stores encode public
+inputs (0,0,0), secrets 0 and 1, and identical address 0. The returned
+observations are 0 and 1. This case uses no supplied invariant, external
+solver or benchmark security theorem. A fuel limit or coinciding replay
+results give no counterexample. The checker verifies erased typing of
+binders and fixpoints structurally. Rocq 9.1.1 took 0.022 s to elaborate,
+prove and close the Refuted status and 0.003 s for total-mode Unknown.
+The scalar-to-source correspondence and equality of all fields are closed
+under the global context. The admissible-world refutation uses inherited
+proof irrelevance and functional and propositional extensionality.
+
+For H7 (`ReentrantSchedule`), the parent and child call the same captured
+closure. The state-passing implementation sequences both writes, the
+callback and the final read. A preemption hook takes the parent read or
+resumes the child with the same cell contents. `source_schedules` proves
+exact agreement with the source parent-read prefixes for every signed
+secret. The scheduler hints give the input codes for 2 and 0 and the
+two schedules, before the child runs and just after its first write.
+They supply no output or exclusion proof. `validate_missing` replays both
+from the open checker input, then `excludes_result` checks every small
+step reachable under secret 2 against the unmatched output 0. The
+two-row input world denotes the declared context. Tests reject a common
+output and an incomplete schedule. The checked witness also falsifies
+the total security component via `witness_refutes_total_separation`.
+Both modes returned Refuted (0.025 s completed, 0.032 s total in one
+Rocq 9.1.1 run). No external solver was used. The source correspondence
+and the implication from a validated witness to failure of the total
+product are closed under the global context. The completed refutation
+uses inherited proof irrelevance and functional and propositional
+extensionality. This result concerns the parent's public read.
+
+G4 and G5 both check the complete curried type
+`CTArrow number (CTWand number (CTResultSep {#1} number))`.
+`CompletedApplication.application_certificate` opens each binder at a fresh
+column. It checks the lambda, the actual application and the opened body.
+Their observations coincide for every store in every admissible argument
+world, including unrelated columns. Ordinary arguments extend the comma
+context and separating arguments extend the star context. Opening the
+codomain uses the native indexed substitution. The equality decision on
+logic-variable names now computes on bound and free names.
+
+G4 (`FlipBit`) computes the signed comparison on the original two
+arguments, sets the bit and nondeterministically flips or keeps it. Both
+inputs remain symbolic. Branch coverage reconstructs both 0 and 1 at every
+completing input. Completed checking returned Verified (0.029 s). Total
+checking returned Unknown (0.006 s). No annotations or SMT calls are used.
+G5 (`CoinAddition`) executes either signed addition or the unchanged public
+input. The candidate secrets are 0 and 1 at public 0. Two supplied coin
+choices guide replay. The checker independently excludes observation 1
+under secret 0. `ProbeInputs.split_single_variation` establishes the
+Cartesian product of the two argument projections, validating this witness
+under the separating arrow. Completed and total modes returned Refuted
+(0.028 s and 0.085 s). Both examples have separate correspondence theorems
+for all signed arguments. Integer order and addition execute using the
+existing fixed point and unary primitives; `NatIteration.iterate_correct`,
+`IntegerOperations.less_integer_run` and `add_integer_run` prove the
+operations for unbounded inputs. The benchmark timings include elaboration,
+proof and closing the status assertions in one Rocq 9.1.1 run.
+
+The native Dot proof now transports store-substituted inner denotations
+through nondeterministic lets. The checker instantiates dependent Dot
+keys at calls and introduces empty-key Dot. The general NI introduction
+rule for public fibers remains open.
+
+For total programs, `ProjectedResultProduct.native_separation_iff_product`
+equates the native separation formula with the Cartesian product of the
+input-key and output projections. Its assumptions require a scoped formula,
+locally closed indices and term, key and term support inside the input
+index, closed input values on the term support, and totality. It permits
+additional correlated input columns and unbounded output capabilities.
+Together with `IndexedTypeLaws.result_sep_denote_iff` this supplies the
+product characterization of the relational conjunct of the native type.
+`CT_ResultSepCovered` checks an upper bound and per-input coverage.
+`IndependentResults.arbitrary_natural` checks an infinite output
+capability for a closed generator in a context with a symbolic secret.
+
+The executable completed-execution judgment covers separation of natural
+Over results and public-fiber agreement for persistent natural Over results. A successful check carries no general claim of
+inhabitation. In particular, the divergence regression is verified in
+completed mode and Unknown in total mode. The modal entry point currently
+returns Verified, Refuted or Unknown. For scalar NI, a deterministic symbolic
+result naming an input outside the public key gives a counterexample when
+the context contains ordinary unrestricted natural inputs joined by comma.
+The constructed stores agree everywhere except the returned column. Both
+satisfy the entire context in one admissible world. The witness records the
+two completed reductions and different observations. The wrong-key Webstore
+regression exercises this check, and an out-of-scope key yields Unknown.
+Neither regression is an additional benchmark. The later milestones below cover higher-order state passing and a fragment of quantified integer matching. N6 remains the outstanding negative benchmark.
+
+For G6, both `Print Assumptions P4GNI.program_derivation` and
+`Print Assumptions P4GNI.open_input_observations` report that the
+proof is closed under the global context.
+
+### Open integer expressions and correlated guards
+
+`CoreLang.IntegerExpressions` describes an ANF fragment of CoreLang using
+signed literals, variables, addition, less-than branches and fresh lets.
+`integer_term_runs` proves that every final CoreLang observation is exactly
+the symbolic interpretation, and that this observation is reachable for
+every well-scoped integer input. `IntegerChecking.integer_world_result`
+lifts this result to every store admitted by an integer context, including
+worlds with extra columns. The public-result rule splits the symbolic paths,
+uses only the declared public equalities, and reconstructs arithmetic
+implications with Rocq's linear integer arithmetic tactic.
+
+The same N1 CoreLang program checks against Dot/Persist, persistent output
+with a persistent low input, and the native Over refinement with output
+equal to twice the low input. The paired-run VC uses independent secret
+inputs. The Low-to-Low rule extracts agreement from the singleton
+projection of a persistent input in the denotation of its context. The
+refinement rule constructs a qualifier row containing the actual low input
+and output. Each of these three derivations takes arbitrary signed inputs
+and needs no annotations. A proposed triple-low refinement returns Unknown.
+The independent `source_observations` theorem equates program observations
+with the original source computation in every admissible world.
+
+The insecure prefix `first` is checked separately. An optional pair of
+integer input rows proposes low 1 at both inputs and high 0 or 1. The
+checker constructs an admissible numeric world, checks the two input
+domains and public agreement, and reconstructs completions with results 1
+and 2. This refutes the prefix without changing the result for N1.
+
+| N1 check | Completed status | Rocq 9.1.1 time |
+| --- | --- | ---: |
+| Dot/Persist | Verified | 0.030 s |
+| Low-to-Low | Verified | 0.083 s |
+| Output equals twice low | Verified | 0.020 s |
+| Output equals three times low | Unknown | 0.011 s |
+| Leaking prefix | Refuted | 0.066 s |
+
+Total mode returns Unknown for the full Dot target (0.003 s). The
+operational integer expression theorem is closed under the global context.
+The Low-to-Low derivation uses the existing classical choice and
+extensionality dependencies of the persistent-context projection theorem.
+
+
+
+### Unbounded draws and missing observations
+
+`IntegerChoices.choice_term_exact` establishes both directions of the
+open CoreLang semantics for deterministic integer leaves, conditional
+branches, divergence and unbounded signed draws. Each draw executes
+`op_natGen`; the signed decoder covers every natural code. The positive
+rule inverts a unit-slope affine observation and reconstructs the
+quantified coverage proof in Rocq. The negative rule replays two supplied
+draw sequences and separately proves that *every* draw at the first input
+misses the second observation. A draw leading to divergence contributes
+no completed output.
+
+`UnboundedInteger.shift_verified` checks G1 in a single symbolic high
+input context against native separation of the high input and the integer
+output. Its generated witness chooses the desired observation minus the
+current high input. G2 uses the same target and addition, with a runtime
+upper-bound check before addition. The proposed rows have high inputs
+10 and 11, and each execution draws 9. The checker reports 19 and 20,
+then proves that high 10 cannot produce 20. Both benchmarks have separate
+equivalences with their original source computations for all signed inputs.
+
+| Program | Completed mode | Total mode |
+| --- | --- | --- |
+| G1 | Verified, 0.031 s | Unknown, 0.054 s |
+| G2 | Refuted, 0.211 s | Refuted, 0.319 s |
+
+Times include elaborating, proving and closing the assertions with Rocq
+9.1.1. The core operational proof is closed under the global context.
+G1's world-level coverage uses inherited proof irrelevance. G2's
+counterexample additionally uses the existing functional and propositional
+extensionality assumptions. No solver axioms were introduced.
+
+
+### Conditional separation for a public natural minimum
+
+G3 (`PublicMinimum.conditional_separation`) checks the native nested
+target `CTDot {low} (CTResultSep {high} number)`. Its outer Dot takes an
+actual nonempty fiber of the input world. The separation proof exchanges
+completed observations within this fiber using the equality of the public
+column. Extra correlated columns are allowed. No precomputed output range
+or user-supplied matching function enters the checker.
+
+The low input is an unsigned natural and high is a signed integer. The
+verified `natural_integer` conversion preserves the former before signed
+comparison. In both branches `op_natGen` supplies an unbounded natural
+draw. One branch adds it to low; the other returns the maximum of the draw
+and low. The matching proof reconstructs a nonnegative witness and checks
+the complete branch condition and result. `source_observations` is an
+equivalence with the original ForEx computation for every natural low and
+signed high. The completed assertion took 0.249 s in Rocq 9.1.1 and the
+total-mode Unknown took 0.002 s. Both operational conversion theorems are
+closed under the global context. The world-level coverage and source
+correspondence use inherited proof irrelevance.
+
+### Modular state/effect checking for the lambda service
+
+An effect context contains ordinary erased declarations, relational
+contracts for the input columns, and a checked public observation of
+the result. The same `check_security_type` entry point accepts ordinary
+and effect-annotated contexts. Its evidence has the judgment for the
+actual context form. A successful annotated judgment is conditional on
+the callback contracts. Its world has the basic erased typing, and every
+pair of stores in the same public fiber must meet the relational declarations.
+This permits partially returning callbacks. Only their completed calls
+enter the security conclusion.
+
+An atomic annotation denotes a binary predicate on closed, locally
+closed values. The relational arrow requires that applying the actual
+two closures to related arguments produces related completed results.
+`EffectInference.infer_effect` synthesizes the result contract of each
+application, introduces the actual returned value at a fresh let binder,
+and continues on the opened body. Contract erasures must agree with the
+ordinary declarations. Matching currently uses equality of contract
+descriptors. The observer law converts a relation on *return values*
+into a defined public output; it has no program or execution premise.
+`effect_contract_arrow` introduces the curried contract from an existing
+`state_effect_contract` realized by the callback.
+
+H8 passes the original open `H8StatePassing.body` with both callbacks
+abstract. The source input representation includes the public initial
+state projection as a ghost column. The observed return decodes the
+boolean and final state, then reads the public projection of that state.
+`ServiceEffects.view_encoded` proves the observation law for every
+encoded source return. `source_rows` derives the paired-input assumptions
+from the two original abstract contracts, including arbitrary secrets,
+and `source_public_pair` recovers the full source observation from the
+inferred contract. The state relation allows different private components.
+No benchmark security theorem enters the checker.
+
+The completed assertion took 0.005 s in Rocq 9.1.1. Removing the
+intermediate state invariant returns Unknown (0.004 s). Total mode returns
+Unknown (below 0.001 s at the displayed precision). The contract inference
+and curried introduction proofs are closed under the global context. The
+conditional world-level judgment uses inherited proof irrelevance.
+
+### Dependent cell and privileged report
+
+H4 checks `DependentCell.program` at Dot on the empty support of a
+persistent natural result. It allocates a cell with a private signed
+payload, passes the actual cell to the callback, and dereferences the
+returned cell. The relational callback contract preserves flag agreement
+and payload agreement when the flag is false. A true flag returns the
+signed constant 42. Private payloads can differ. The helper contracts
+follow from CoreLang executions. `heap_observations` establishes both
+directions of correspondence for any fresh address and any callback
+implementing the source heap relation. Other heap cells are unrestricted.
+
+H3 checks `PrivilegedReport.program` at Dot on the encoded initial
+(report, public state) pair of a persistent natural observation. The
+worker receives the report read through the reference and the actual
+initial state. The privileged arm uses signed addition of the secret.
+Both arms undergo erased type checking. The relational checker follows
+the selected arm of the literal guard. `source_binding` derives the
+worker annotation from its source contract. `source_observations`
+proves that all completed observations in both representations agree,
+for arbitrary reports, secrets, and implementations satisfying the
+representation law. A state observer reads the public component.
+
+In Rocq 9.1.1 the completed checking tactic took 0.002 s for H4 and
+0.005 s for H3. The total-mode checks returned Unknown in less than
+0.001 s at the displayed precision. The contracts allow partial callbacks.
+Neither example called an external solver. The generic inference proof,
+both completed verdicts, and the checked heap and report correspondence
+theorems are closed under the global context.
+
+### Choosing between callbacks and overwriting a captured cell
+
+For H9, each callback separately preserves the public projection of its
+input state. At any binary relation P, the preserving-function annotation
+gives two unary obligations. A left call from x to u takes P(x,y) to P(u,y).
+A right call from y to v takes P(x,y) to P(x,v). Applying these facts in
+sequence gives P(u,v), even when a secret conditional selects different
+closures. The descriptor is an annotation on ordinary function values.
+The rule for a secret conditional returning values checks that their
+contracts agree and factor into independent left and right obligations.
+An ordinary relational arrow fails this test. Two different constant
+callbacks can each respect public equality while returning distinct constants.
+
+The symbolic client in `CallbackSelection.program` selects the function,
+then applies the actual selected closure to the state. Its target uses the
+initial public state as its Dot support. `source_observation` covers both
+directions for the full public pair (final public state, unit).
+`callback_binding` derives both unary obligations from each original
+frame condition. Removing the frame annotations gives Unknown.
+
+For H6, `OverwriteFrame.program` allocates the secret cell, overwrites it
+with the signed value 1, and calls the abstract effect on the new state.
+The singleton annotation for literals lets the callback specify its frame
+just at the input it receives. The inferred result also has that singleton
+annotation. The target is persistent public agreement with empty Dot
+support. Omitting the write makes the input contract unprovable.
+`heap_observations` relates the checked state updates to both writes on
+one arbitrary fresh address in the original heap.
+
+H6 and H9 each took 0.001 s for the completed verdict in Rocq 9.1.1.
+Both total-mode checks returned Unknown in less than 0.001 s at the
+displayed precision. No external solver was called. The inference,
+cross-selection, source correspondence and completed verdicts audited
+for these two cases are closed under the global context.
+
+### Checking a recursive iteration invariant
+
+The derived CoreLang fixed point `NatIteration.iterate` is typed by a rule
+parametric in the accumulator relation. The seed satisfies the invariant
+and the input count has equal public values. To check preservation, open
+the step lambda at a fresh variable bound to the invariant, and check its
+actual body. `iterate_completions` factors the operational semantics into
+one step application per successor; it works for partial and nondeterministic
+step functions. `invariant_iteration` uses this factorization on both runs.
+The body obligation and erasure check refer to the very lambda that occurs
+in the input program.
+
+H2 (`PrivateLength.program`) reads an element of the private list at the
+current counter, calls its concrete increment callback, and passes the
+returned counter to the next iteration. The seed is zero. The Dot support
+contains only the length, with a separate private reader holding every
+encoded element. `IndexedList.read_list` proves that each read executes
+ordinary CoreLang indexing. The callback contracts and input representation
+are established for every pair of equal-length source lists. The checker
+does not require equal elements or an exact arithmetic result for the
+recursive call. `heap_observations` relates all completed counts to the
+original heap traversal at every fresh address.
+
+The completed H2 check took 0.001 s in Rocq 9.1.1. Removing public length
+or allowing the step to return a secret counter gives Unknown (0.001 s
+each). Total mode returns Unknown in less than 0.001 s at displayed
+precision. The generic iteration theorem, list indexing, completed check
+and heap correspondence are closed under the global context.
