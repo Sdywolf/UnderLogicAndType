@@ -72,3 +72,23 @@ Example wrong_return : check_context_type environment program
     (CTResultSep {[LVFree 2%positive]} (const_precise_ty (cnat 8))) = false.
 Proof. reflexivity. Qed.
 End UniformClient.
+
+Module DotApplication.
+Definition argument := CTOver TNat qual_top.
+Definition signature := CTArrow argument (CTDot {[LVBound 0]} argument).
+Definition environment := CtxComma (CtxBind 1%positive signature)
+                                   (CtxBind 2%positive argument).
+Definition call := tapp (vfvar 1%positive) (vfvar 2%positive).
+
+Example named_argument :
+  check_context_type environment call (CTDot {[LVFree 2%positive]} argument) = true.
+Proof. reflexivity. Qed.
+
+Example different_in_scope_key :
+  check_context_type environment call (CTDot {[LVFree 1%positive]} argument) = false.
+Proof. reflexivity. Qed.
+
+Example introduce_nested_empty_key :
+  check_context_type environment call (CTDot ∅ (CTDot {[LVFree 2%positive]} argument)) = true.
+Proof. reflexivity. Qed.
+End DotApplication.

@@ -109,9 +109,11 @@ Denotation/theories/TypeEquivFiberTransport.v
 Denotation/theories/TypeEquivFiberBaseCore.v
 Denotation/theories/IndexedTypeLaws.v
 Denotation/theories/TypeEquivFiberBaseProjected.v
+Denotation/theories/IndexedFiberTransport.v
 Denotation/theories/ResultSeparationTransport.v
 Denotation/theories/UniformResultSeparation.v
 Denotation/theories/TypeEquivBody.v
+Denotation/theories/IndexedTypeEquivalence.v
 Denotation/theories/TypeEquivArrow.v
 Denotation/theories/TypeEquivWand.v
 Denotation/theories/TypeEquivTLet.v
@@ -152,6 +154,7 @@ ContextTyping/theories/RelationalEffects.v
 ContextTyping/theories/ContextLookup.v
 ContextTyping/theories/ContextSynthesis.v
 ContextTyping/theories/UniformReturns.v
+ContextTyping/theories/DotTyping.v
 ContextTyping/theories/ResultSeparationTyping.v
 ContextTyping/theories/ProgramInference.v
 ContextTyping/theories/SynthesisObservations.v

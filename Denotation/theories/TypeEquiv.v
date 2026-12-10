@@ -18,7 +18,7 @@ From Denotation Require Import
   TypeEquivTLet.
 From CoreLang Require Import StrongNormalization.
 
-From Denotation Require Import IndexedTypeLaws ResultSeparationTransport.
+From Denotation Require Import IndexedTypeEquivalence.
 
 Section TypeDenote.
 
@@ -627,50 +627,8 @@ Lemma ty_denote_gas_tm_equiv
   m ⊨ ty_denote_gas gas Σ τ e1 ->
   m ⊨ ty_denote_gas gas Σ τ e2.
 Proof.
-  revert Σ τ e1 e2 m.
-  induction gas as [|gas IH]; intros Σ τ e1 e2 m Hequiv Hm.
-  - exact (typed_total_equiv_target_zero _ _ _ _ _ Hequiv).
-  - pose proof (typed_total_equiv_target_zero
-      Σ τ m e1 e2 Hequiv) as Hzero_tgt.
-    pose proof (ty_denote_gas_guard_of_zero
-      Σ τ e2 m Hzero_tgt) as Hguard_tgt.
-    repeat rewrite res_models_and_iff in Hguard_tgt.
-    destruct τ as [b φ|b φ|τ1 τ2|τ1 τ2|τ1 τ2|τx τr|τx τr|τ1|op X inner];
-      cbn [ty_denote_gas ty_guard_formula] in Hm |- *;
-      unfold ty_guard_formula in Hm |- *;
-      repeat rewrite res_models_and_iff in Hm |- *;
-      destruct Hm as [_ Hbody]; split.
-    all: try exact Hguard_tgt.
-    + eapply ty_denote_gas_tm_equiv_over_body; eauto.
-    + eapply ty_denote_gas_tm_equiv_under_body; eauto.
-    + eapply ty_denote_gas_tm_equiv_inter_body; eauto.
-    + eapply ty_denote_gas_tm_equiv_union_body; eauto.
-    + eapply ty_denote_gas_tm_equiv_sum_body; eauto.
-    + eapply ty_denote_gas_tm_equiv_arrow_body; eauto.
-    + eapply ty_denote_gas_tm_equiv_wand_body; eauto.
-    + pose proof (typed_fiber_equiv_of_tm_equiv
-        Σ (CTPersist τ1) m e1 e2
-        (typed_total_equiv_tm_equiv _ _ _ _ _ Hequiv)
-        (typed_total_equiv_source_zero _ _ _ _ _ Hequiv)
-        Hzero_tgt) as Hfib.
-      pose proof (typed_fiber_equiv_result_projected _ _ _ _ _ Hfib)
-        as [_ Htgt_to_src].
-      eapply (tlet_persist_body_transport gas Σ τ1 e1 e2 m);
-        [eapply typed_total_equiv_source_zero; exact Hequiv
-        |exact Hzero_tgt
-        |exact Htgt_to_src
-        |exact Hbody].
-    + destruct op.
-      apply res_models_and_iff in Hbody as [Hinner Hsep]. apply res_models_and_iff. split.
-      * eapply IH; [|exact Hinner]. destruct Hequiv as [He [Ht [Hsrc Htgt]]].
-        split; [exact He|]. split; [exact Ht|]. split.
-        -- eapply indexed_inner_guard. exact Hsrc.
-        -- eapply indexed_inner_guard. exact Htgt.
-      * eapply result_separation_transport; [|exact Hsep].
-        apply typed_fiber_equiv_of_tm_equiv.
-        -- exact (typed_total_equiv_tm_equiv _ _ _ _ _ Hequiv).
-        -- exact (typed_total_equiv_source_zero _ _ _ _ _ Hequiv).
-        -- exact Hzero_tgt.
+  intros [He [_ [Hs Ht]]]. apply type_transport_on_fibers.
+  now apply typed_fiber_equiv_of_tm_equiv.
 Qed.
 
 Lemma ty_denote_gas_tapp_fun_result_alias

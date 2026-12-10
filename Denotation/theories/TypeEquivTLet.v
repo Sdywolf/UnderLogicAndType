@@ -10,7 +10,7 @@
     setting. *)
 
 From Denotation Require Import Notation TypeDenote TypeDenoteRegular
-  IndexedTypeLaws ResultSeparationTransport.
+  IndexedTypeEquivalence.
 From Denotation Require Import
   TypeEquivCore
   TypeEquivTermBase
@@ -1276,209 +1276,6 @@ Proof.
   reflexivity.
 Qed.
 
-Local Lemma tlet_intro_denotation_forward
-    gas (Σ : lty_env) τ e1 e2 x Fx m mx :
-  x ∉ fv_tm e2 ->
-  x ∉ fv_cty τ ->
-  expr_result_extension_witness e1 x Fx ->
-  res_extend_by m Fx mx ->
-  mx ⊨ ty_denote_gas 0 Σ τ (e2 ^^ x) ->
-  mx ⊨ ty_denote_gas 0 Σ τ (tlete e1 e2) ->
-  mx ⊨ ty_denote_gas gas Σ τ (e2 ^^ x) ->
-  mx ⊨ ty_denote_gas gas Σ τ (tlete e1 e2).
-Proof.
-  revert Σ τ e1 e2 x Fx m mx.
-  induction gas as [|gas IH]; intros Σ τ e1 e2 x Fx m mx
-    Hxe2 Hxτ HFx Hext Hzero_body Hzero_tlet Hbody.
-  - exact Hzero_tlet.
-  - pose proof (typed_fiber_equiv_tlet_body_extension
-      Σ τ e1 e2 x Fx m mx Hxe2 Hxτ HFx Hext Hzero_body Hzero_tlet)
-      as Hfib.
-    pose proof (ty_denote_gas_guard_of_zero
-      Σ τ (tlete e1 e2) mx Hzero_tlet) as Hguard_tlet.
-    pose proof (ty_denote_gas_scope_from_zero_any
-      (S gas) Σ τ (tlete e1 e2) mx Hzero_tlet) as Hscope_tlet_full.
-    destruct τ as [b φ|b φ|τ1 τ2|τ1 τ2|τ1 τ2|τx τr|τx τr|τ1|op X inner];
-      cbn [ty_denote_gas] in Hbody |- *;
-      rewrite res_models_and_iff in Hbody |- *;
-      destruct Hbody as [_ Hbody].
-    + split; [exact Hguard_tlet|].
-      exact (ty_denote_gas_tm_fiber_equiv_over_body
-        gas Σ b φ (e2 ^^ x) (tlete e1 e2) mx Hfib Hbody).
-    + split; [exact Hguard_tlet|].
-      exact (ty_denote_gas_tm_fiber_equiv_under_body
-        gas Σ b φ (e2 ^^ x) (tlete e1 e2) mx Hfib Hbody).
-    + split; [exact Hguard_tlet|].
-      apply res_models_and_iff in Hbody as [H1 H2].
-      apply res_models_and_iff. split.
-      * eapply IH; eauto.
-        -- clear -Hxτ. unfold fv_cty, context_ty_lvars in Hxτ |- *.
-           cbn [context_ty_lvars_at] in Hxτ.
-           rewrite lvars_fv_union, !context_ty_lvars_fv_at in Hxτ.
-           set_solver.
-        -- eapply ty_denote_gas_zero_inter_l. exact Hzero_body.
-        -- eapply ty_denote_gas_zero_inter_l. exact Hzero_tlet.
-      * eapply IH; eauto.
-        -- clear -Hxτ. unfold fv_cty, context_ty_lvars in Hxτ |- *.
-           cbn [context_ty_lvars_at] in Hxτ.
-           rewrite lvars_fv_union, !context_ty_lvars_fv_at in Hxτ.
-           set_solver.
-        -- eapply ty_denote_gas_zero_inter_r. exact Hzero_body.
-        -- eapply ty_denote_gas_zero_inter_r. exact Hzero_tlet.
-    + split; [exact Hguard_tlet|].
-      pose proof (res_models_scoped _ _ Hbody) as Hscope_src.
-      apply (res_models_or_iff _ _ _ Hscope_src) in Hbody as [H1|H2].
-      * pose proof Hscope_tlet_full as Hscope_tgt.
-        cbn [ty_denote_gas] in Hscope_tgt.
-        pose proof (formula_scoped_and_r _ _ _ Hscope_tgt) as Hscope_body_tgt.
-        apply (res_models_or_iff _ _ _ Hscope_body_tgt).
-        left. eapply IH; eauto.
-        -- clear -Hxτ. unfold fv_cty, context_ty_lvars in Hxτ |- *.
-           cbn [context_ty_lvars_at] in Hxτ.
-           rewrite lvars_fv_union, !context_ty_lvars_fv_at in Hxτ.
-           set_solver.
-        -- eapply ty_denote_gas_zero_union_l. exact Hzero_body.
-        -- eapply ty_denote_gas_zero_union_l. exact Hzero_tlet.
-      * pose proof Hscope_tlet_full as Hscope_tgt.
-        cbn [ty_denote_gas] in Hscope_tgt.
-        pose proof (formula_scoped_and_r _ _ _ Hscope_tgt) as Hscope_body_tgt.
-        apply (res_models_or_iff _ _ _ Hscope_body_tgt).
-        right. eapply IH; eauto.
-        -- clear -Hxτ. unfold fv_cty, context_ty_lvars in Hxτ |- *.
-           cbn [context_ty_lvars_at] in Hxτ.
-           rewrite lvars_fv_union, !context_ty_lvars_fv_at in Hxτ.
-           set_solver.
-        -- eapply ty_denote_gas_zero_union_r. exact Hzero_body.
-        -- eapply ty_denote_gas_zero_union_r. exact Hzero_tlet.
-    + split; [exact Hguard_tlet|].
-      exact (ty_denote_gas_tm_fiber_equiv_sum_body
-        gas Σ τ1 τ2 (e2 ^^ x) (tlete e1 e2) mx Hfib Hbody).
-    + split; [exact Hguard_tlet|].
-      pose proof (typed_fiber_equiv_result_projected _ _ _ _ _ Hfib)
-        as [_ Htlet_to_body].
-      eapply tlet_arrow_result_first_body_transport;
-        [exact Hzero_body|exact Hzero_tlet|exact Htlet_to_body|exact Hbody].
-    + split; [exact Hguard_tlet|].
-      pose proof (typed_fiber_equiv_result_projected _ _ _ _ _ Hfib)
-        as [_ Htlet_to_body].
-      eapply tlet_wand_result_first_body_transport;
-        [exact Hzero_body|exact Hzero_tlet|exact Htlet_to_body|exact Hbody].
-    + split; [exact Hguard_tlet|].
-      pose proof (typed_fiber_equiv_result_projected _ _ _ _ _ Hfib)
-        as [_ Htlet_to_body].
-      eapply (tlet_persist_body_transport
-        gas Σ τ1 (e2 ^^ x) (tlete e1 e2) mx);
-        [exact Hzero_body|exact Hzero_tlet|exact Htlet_to_body|exact Hbody].
-    + destruct op. split; [exact Hguard_tlet|].
-      apply res_models_and_iff in Hbody as [Hinner Hsep]. apply res_models_and_iff. split.
-      * eapply IH; eauto using indexed_inner_guard.
-        unfold fv_cty, context_ty_lvars in Hxτ |- *.
-        cbn [context_ty_lvars_at] in Hxτ. rewrite lvars_fv_union in Hxτ. set_solver.
-      * eapply result_separation_transport; [exact Hfib|exact Hsep].
-Qed.
-
-Local Lemma tlet_intro_denotation_reverse
-    gas (Σ : lty_env) τ e1 e2 x Fx m mx :
-  x ∉ fv_tm e2 ->
-  x ∉ fv_cty τ ->
-  expr_result_extension_witness e1 x Fx ->
-  res_extend_by m Fx mx ->
-  mx ⊨ ty_denote_gas 0 Σ τ (e2 ^^ x) ->
-  mx ⊨ ty_denote_gas 0 Σ τ (tlete e1 e2) ->
-  mx ⊨ ty_denote_gas gas Σ τ (tlete e1 e2) ->
-  mx ⊨ ty_denote_gas gas Σ τ (e2 ^^ x).
-Proof.
-  revert Σ τ e1 e2 x Fx m mx.
-  induction gas as [|gas IH]; intros Σ τ e1 e2 x Fx m mx
-    Hxe2 Hxτ HFx Hext Hzero_body Hzero_tlet Htlet.
-  - exact Hzero_body.
-  - pose proof (typed_fiber_equiv_tlet_body_extension
-      Σ τ e1 e2 x Fx m mx Hxe2 Hxτ HFx Hext Hzero_body Hzero_tlet)
-      as Hfib.
-    pose proof (typed_fiber_equiv_sym _ _ _ _ _ Hfib) as Hfib_sym.
-    pose proof (ty_denote_gas_guard_of_zero
-      Σ τ (e2 ^^ x) mx Hzero_body) as Hguard_body.
-    pose proof (ty_denote_gas_scope_from_zero_any
-      (S gas) Σ τ (e2 ^^ x) mx Hzero_body) as Hscope_body_full.
-    destruct τ as [b φ|b φ|τ1 τ2|τ1 τ2|τ1 τ2|τx τr|τx τr|τ1|op X inner];
-      cbn [ty_denote_gas] in Htlet |- *;
-      rewrite res_models_and_iff in Htlet |- *;
-      destruct Htlet as [_ Htlet].
-    + split; [exact Hguard_body|].
-      exact (ty_denote_gas_tm_fiber_equiv_over_body
-        gas Σ b φ (tlete e1 e2) (e2 ^^ x) mx Hfib_sym Htlet).
-    + split; [exact Hguard_body|].
-      exact (ty_denote_gas_tm_fiber_equiv_under_body
-        gas Σ b φ (tlete e1 e2) (e2 ^^ x) mx Hfib_sym Htlet).
-    + split; [exact Hguard_body|].
-      apply res_models_and_iff in Htlet as [H1 H2].
-      apply res_models_and_iff. split.
-      * eapply IH; eauto.
-        -- clear -Hxτ. unfold fv_cty, context_ty_lvars in Hxτ |- *.
-           cbn [context_ty_lvars_at] in Hxτ.
-           rewrite lvars_fv_union, !context_ty_lvars_fv_at in Hxτ.
-           set_solver.
-        -- eapply ty_denote_gas_zero_inter_l. exact Hzero_body.
-        -- eapply ty_denote_gas_zero_inter_l. exact Hzero_tlet.
-      * eapply IH; eauto.
-        -- clear -Hxτ. unfold fv_cty, context_ty_lvars in Hxτ |- *.
-           cbn [context_ty_lvars_at] in Hxτ.
-           rewrite lvars_fv_union, !context_ty_lvars_fv_at in Hxτ.
-           set_solver.
-        -- eapply ty_denote_gas_zero_inter_r. exact Hzero_body.
-        -- eapply ty_denote_gas_zero_inter_r. exact Hzero_tlet.
-    + split; [exact Hguard_body|].
-      pose proof (res_models_scoped _ _ Htlet) as Hscope_src.
-      apply (res_models_or_iff _ _ _ Hscope_src) in Htlet as [H1|H2].
-      * pose proof Hscope_body_full as Hscope_tgt.
-        cbn [ty_denote_gas] in Hscope_tgt.
-        pose proof (formula_scoped_and_r _ _ _ Hscope_tgt) as Hscope_body_tgt.
-        apply (res_models_or_iff _ _ _ Hscope_body_tgt).
-        left. eapply IH; eauto.
-        -- clear -Hxτ. unfold fv_cty, context_ty_lvars in Hxτ |- *.
-           cbn [context_ty_lvars_at] in Hxτ.
-           rewrite lvars_fv_union, !context_ty_lvars_fv_at in Hxτ.
-           set_solver.
-        -- eapply ty_denote_gas_zero_union_l. exact Hzero_body.
-        -- eapply ty_denote_gas_zero_union_l. exact Hzero_tlet.
-      * pose proof Hscope_body_full as Hscope_tgt.
-        cbn [ty_denote_gas] in Hscope_tgt.
-        pose proof (formula_scoped_and_r _ _ _ Hscope_tgt) as Hscope_body_tgt.
-        apply (res_models_or_iff _ _ _ Hscope_body_tgt).
-        right. eapply IH; eauto.
-        -- clear -Hxτ. unfold fv_cty, context_ty_lvars in Hxτ |- *.
-           cbn [context_ty_lvars_at] in Hxτ.
-           rewrite lvars_fv_union, !context_ty_lvars_fv_at in Hxτ.
-           set_solver.
-        -- eapply ty_denote_gas_zero_union_r. exact Hzero_body.
-        -- eapply ty_denote_gas_zero_union_r. exact Hzero_tlet.
-    + split; [exact Hguard_body|].
-      exact (ty_denote_gas_tm_fiber_equiv_sum_body
-        gas Σ τ1 τ2 (tlete e1 e2) (e2 ^^ x) mx Hfib_sym Htlet).
-    + split; [exact Hguard_body|].
-      pose proof (typed_fiber_equiv_result_projected _ _ _ _ _ Hfib)
-        as [Hbody_to_tlet _].
-      eapply tlet_arrow_result_first_body_transport;
-        [exact Hzero_tlet|exact Hzero_body|exact Hbody_to_tlet|exact Htlet].
-    + split; [exact Hguard_body|].
-      pose proof (typed_fiber_equiv_result_projected _ _ _ _ _ Hfib)
-        as [Hbody_to_tlet _].
-      eapply tlet_wand_result_first_body_transport;
-        [exact Hzero_tlet|exact Hzero_body|exact Hbody_to_tlet|exact Htlet].
-    + split; [exact Hguard_body|].
-      pose proof (typed_fiber_equiv_result_projected _ _ _ _ _ Hfib_sym)
-        as [_ Hbody_to_tlet].
-      eapply (tlet_persist_body_transport
-        gas Σ τ1 (tlete e1 e2) (e2 ^^ x) mx);
-        [exact Hzero_tlet|exact Hzero_body|exact Hbody_to_tlet|exact Htlet].
-    + destruct op. split; [exact Hguard_body|].
-      apply res_models_and_iff in Htlet as [Hinner Hsep]. apply res_models_and_iff. split.
-      * eapply IH; eauto using indexed_inner_guard.
-        unfold fv_cty, context_ty_lvars in Hxτ |- *.
-        cbn [context_ty_lvars_at] in Hxτ. rewrite lvars_fv_union in Hxτ. set_solver.
-      * eapply result_separation_transport; [exact Hfib_sym|exact Hsep].
-Qed.
-
 Lemma tlet_intro_denotation
     gas (Σ : lty_env) τ e1 e2 x Fx m mx :
   x ∉ fv_tm e2 ->
@@ -1491,10 +1288,9 @@ Lemma tlet_intro_denotation
   mx ⊨ ty_denote_gas gas Σ τ (tlete e1 e2).
 Proof.
   intros Hxe2 Hxτ HFx Hext Hzero_body Hzero_tlet.
-  split.
-  - eapply tlet_intro_denotation_forward; eauto.
-  - intros Htlet.
-    eapply tlet_intro_denotation_reverse; eauto.
+  pose proof (typed_fiber_equiv_tlet_body_extension
+    Σ τ e1 e2 x Fx m mx Hxe2 Hxτ HFx Hext Hzero_body Hzero_tlet) as He.
+  split; apply type_transport_on_fibers; [exact He|now apply typed_fiber_equiv_sym].
 Qed.
 
 End TypeDenote.

@@ -1,5 +1,5 @@
 From ContextTyping Require Export ContextSynthesis.
-From ContextTyping Require Import TypingRegular ResultSeparationTyping UniformReturns.
+From ContextTyping Require Import TypingRegular ResultSeparationTyping DotTyping UniformReturns.
 From ContextTypeLanguage Require Import WF.
 From ContextBase Require Import BaseTactics.
 From ContextBasicDenotation Require Import BasicTypingFormula.
@@ -13,10 +13,15 @@ Import ListNotations.
 Lemma closed_contract_open B x : basic_context_ty ∅ B -> cty_open 0 x B = B.
 Proof. intro H. apply (cty_open_above_lc_fresh 0); [lia|eapply basic_context_ty_lc; eauto|].
   pose proof (basic_context_ty_fv_subset _ _ H). set_solver. Qed.
+Lemma opened_indexed_closed_inner op X τ x :
+  basic_context_ty ∅ τ ->
+  cty_open 0 x (CTIndexed op X τ) = CTIndexed op (lvars_open 0 x X) τ.
+Proof. intro H. cbn [cty_open]. now rewrite closed_contract_open. Qed.
+
 Lemma opened_separation_closed_inner X τ x :
   basic_context_ty ∅ τ ->
   cty_open 0 x (CTResultSep X τ) = CTResultSep (lvars_open 0 x X) τ.
-Proof. intro H. cbn [cty_open]. now rewrite closed_contract_open. Qed.
+Proof. apply opened_indexed_closed_inner. Qed.
 
 Lemma weaken_contract Γ A : basic_context_ty ∅ A -> wf_context_ty Γ A.
 Proof. intro H. eapply wf_context_ty_at_mono_env; [|exact H]; set_solver. Qed.
@@ -184,7 +189,9 @@ Ltac bidirectional dir :=
   | _ => idtac end;
   first [lazymatch dir with checking =>
     lazymatch goal with |- has_context_type _ _ _ _ ?T =>
-      lazymatch eval hnf in T with CTResultSep _ _ =>
+      lazymatch eval hnf in T with
+      | CTDot ∅ _ => apply introduce_empty_dot; bidirectional checking
+      | CTResultSep _ _ =>
         eapply uniform_separation_checked;
         [bidirectional checking | vm_compute; reflexivity | certify_uniform]
       end end end |
@@ -214,7 +221,7 @@ Ltac bidirectional dir :=
           lazymatch d with @existT _ _ _ ?de =>
             first [exact de | eapply forget_result_separation; exact de |
               let h := fresh "instantiated_contract" in pose proof de as h;
-              rewrite opened_separation_closed_inner in h by check_contract;
+              rewrite opened_indexed_closed_inner in h by check_contract;
               base_swap_normalize;
               first [exact h | eapply forget_result_separation; exact h]] end
       | synthesizing => lazymatch e with
