@@ -10,7 +10,8 @@ Inductive logic_var : Type :=
   | LVFree  (x : atom).
 
 #[global] Instance logic_var_eqdec : EqDecision logic_var.
-Proof. solve_decision. Qed.
+Proof. solve_decision. Defined.
+Local Opaque logic_var_eqdec.
 #[global] Instance logic_var_countable : Countable logic_var.
 Proof.
   refine (inj_countable'
@@ -395,10 +396,10 @@ Proof.
   intros Hxy Hx Hy.
   destruct v as [j|z]; cbn [logic_var_fv] in *.
   - unfold swap.
-    repeat destruct decide; congruence.
+    repeat case_decide; congruence.
   - rewrite !not_elem_of_singleton in Hx, Hy.
     unfold swap.
-    repeat destruct decide; congruence.
+    repeat case_decide; congruence.
 Qed.
 
 Lemma logic_var_swap_open_conjugate k x y z v :

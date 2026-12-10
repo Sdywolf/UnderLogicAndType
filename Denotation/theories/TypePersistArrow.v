@@ -353,6 +353,9 @@ Proof.
     + apply IHτ1. exact H1.
     + apply IHτ2. exact H2.
   - apply IHτ. exact Hlc.
+  - destruct Hlc as [HX Hinner]. split.
+    + rewrite lvars_shift_from_lc_at_id by exact HX. exact HX.
+    + apply IHτ. exact Hinner.
 Qed.
 
 Lemma arrow_value_over_arg_to_persist_over_arg_plain
