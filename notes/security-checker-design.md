@@ -172,7 +172,7 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 11 (H3, H4, H6, H8 and H9 conditional; G1, G3, G4, G6, N1, N4) |
+| Positive NI/GNI programs | 17 | 12 (H3, H4, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, N1, N4) |
 | Negative programs with validated counterexamples | 5 | 4 (G2, G5, H7, N3) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining seven full targets have no direct checker verdict.
+correspondence. The remaining six full targets have no direct checker verdict.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -513,3 +513,32 @@ Both total-mode checks returned Unknown in less than 0.001 s at the
 displayed precision. No external solver was called. The inference,
 cross-selection, source correspondence and completed verdicts audited
 for these two cases are closed under the global context.
+
+### Checking a recursive iteration invariant
+
+The derived CoreLang fixed point `NatIteration.iterate` is typed by a rule
+parametric in the accumulator relation. The seed satisfies the invariant
+and the input count has equal public values. To check preservation, open
+the step lambda at a fresh variable bound to the invariant, and check its
+actual body. `iterate_completions` factors the operational semantics into
+one step application per successor; it works for partial and nondeterministic
+step functions. `invariant_iteration` uses this factorization on both runs.
+The body obligation and erasure check refer to the very lambda that occurs
+in the input program.
+
+H2 (`PrivateLength.program`) reads an element of the private list at the
+current counter, calls its concrete increment callback, and passes the
+returned counter to the next iteration. The seed is zero. The Dot support
+contains only the length, with a separate private reader holding every
+encoded element. `IndexedList.read_list` proves that each read executes
+ordinary CoreLang indexing. The callback contracts and input representation
+are established for every pair of equal-length source lists. The checker
+does not require equal elements or an exact arithmetic result for the
+recursive call. `heap_observations` relates all completed counts to the
+original heap traversal at every fresh address.
+
+The completed H2 check took 0.001 s in Rocq 9.1.1. Removing public length
+or allowing the step to return a secret counter gives Unknown (0.001 s
+each). Total mode returns Unknown in less than 0.001 s at displayed
+precision. The generic iteration theorem, list indexing, completed check
+and heap correspondence are closed under the global context.

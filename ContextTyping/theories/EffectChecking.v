@@ -40,13 +40,18 @@ Inductive annotated_judgment C e : checking_mode -> context_ty -> Prop :=
 #[export] Instance effect_judgments : SecurityJudgments effect_context :=
   {| security_verified := annotated_judgment; security_refutation := fun _ _ _ => Empty_set |}.
 
-Lemma infer_annotated_public fuel C e X :
+Definition effect_derivation G e T := lc_tm e ->
+  forall M (s t : env), dom s ⊆ dom G -> dom t ⊆ dom G ->
+  closed_env s -> closed_env t -> lc_env s -> lc_env t -> effect_inputs M G s t ->
+  forall u v, steps (msubst s e) (tret u) -> steps (msubst t e) (tret v) -> related_value M T u v.
+
+Lemma derived_annotated_public C e X :
   context_typing_wf ∅ (ordinary_context C) e (CTDot X (CTPersist (CTOver TNat qual_top))) ->
   erase_effect <$> relational_bindings C = ctx_erasure_under ∅ (ordinary_context C) ->
-  infer_effect fuel (relational_bindings C) e = Some (observed_contract C) ->
+  effect_derivation (relational_bindings C) e (observed_contract C) ->
   annotated_judgment C e CompletedExecutions (CTDot X (CTPersist (CTOver TNat qual_top))).
 Proof.
-  intros wf same inferred. constructor; [exact wf|]. intros m W valid s t u v Hs Ht key Ru Rv.
+  intros wf same derived. constructor; [exact wf|]. intros m W valid s t u v Hs Ht key Ru Rv.
   set (D := dom (relational_bindings C)).
   assert (dom_eq : D = dom (ctx_erasure_under ∅ (ordinary_context C))).
   { rewrite <- same, dom_fmap_L. reflexivity. }
@@ -65,30 +70,44 @@ Proof.
     now rewrite lstore_free_part_lift_free, subst_map_tm_eq_msubst in Ew. }
   assert (subset : forall r : StoreT, dom (store_restrict r D : StoreT) ⊆ D).
   { intro r. change (dom (store_restrict r D : gmap atom value) ⊆ D). rewrite (storeA_restrict_dom r D). set_solver. }
-  apply observation_law. eapply (infer_effect_sound fuel _ _ _ inferred (context_typing_wf_lc_tm _ _ _ _ wf)
+  apply observation_law. eapply (derived (context_typing_wf_lc_tm _ _ _ _ wf)
     _ _ _ (subset s) (subset t) Cs Ct Ls Lt); [|exact (step s u Hs Ru)|exact (step t v Ht Rv)].
   intros x T Hx. destruct (valid s t Hs Ht key x T Hx) as [a [b [Ha [Hb rel]]]].
   assert (inside : x ∈ D) by (apply elem_of_dom; eauto). exists a,b. split; [eapply storeA_restrict_lookup_some_2; eassumption|]. split; [eapply storeA_restrict_lookup_some_2; eassumption|exact rel].
 Qed.
 
+Lemma infer_annotated_public fuel C e X :
+  context_typing_wf ∅ (ordinary_context C) e (CTDot X (CTPersist (CTOver TNat qual_top))) ->
+  erase_effect <$> relational_bindings C = ctx_erasure_under ∅ (ordinary_context C) ->
+  infer_effect fuel (relational_bindings C) e = Some (observed_contract C) ->
+  annotated_judgment C e CompletedExecutions (CTDot X (CTPersist (CTOver TNat qual_top))).
+Proof. intros wf eq H. apply derived_annotated_public; auto. exact (infer_effect_sound _ _ _ _ H). Qed.
+
 Definition effect_unknown mode (C : effect_context) e T : SecurityAnswer mode C e T :=
   {| answer_status := Unknown; answer_verified := fun H => ltac:(discriminate);
      answer_refuted := fun H => ltac:(discriminate) |}.
 
-Definition check_effect_public (fuel : nat) (C : effect_context) e X : SecurityAnswer CompletedExecutions C e (CTDot X (CTPersist (CTOver TNat qual_top))).
+Definition check_derived_effect (fuel : nat) (C : effect_context) e X
+    (evidence : option (effect_derivation (relational_bindings C) e (observed_contract C))) : SecurityAnswer CompletedExecutions C e (CTDot X (CTPersist (CTOver TNat qual_top))).
 Proof.
   set (Γ := ordinary_context C). set (T := CTDot X (CTPersist (CTOver TNat qual_top))).
   destruct (context_wf_dec ∅ Γ) as [HC|]; [|apply effect_unknown].
   destruct (type_wf_dec 0 (dom (erase_ctx Γ)) T) as [HT|]; [|apply effect_unknown].
   destruct (decide (erased_term fuel (erase_ctx Γ) [] e = Some (TBase TNat))) as [HE|]; [|apply effect_unknown].
   destruct (decide (erase_effect <$> relational_bindings C = ctx_erasure_under ∅ Γ)) as [HG|]; [|apply effect_unknown].
-  destruct (decide (infer_effect fuel (relational_bindings C) e = Some (observed_contract C))) as [HI|];
-    [|apply effect_unknown].
+  destruct evidence as [derived|]; [|apply effect_unknown].
   refine {| answer_status := Verified; answer_refuted := fun H => ltac:(discriminate) |}.
-  intros _. apply (infer_annotated_public fuel); [|exact HG|exact HI].
+  intros _. apply derived_annotated_public; [|exact HG|exact derived].
   split; [unfold wf_ctx_under; now rewrite dom_empty_L|]. split; [exact HT|exact (proj2 (erased_inference_sound fuel) _ _ _ HE)].
 Defined.
-#[export] Hint Extern 0 (SecurityAnswer CompletedExecutions ?C ?e ?T) =>
+Definition check_effect_public (fuel : nat) (C : effect_context) e X : SecurityAnswer CompletedExecutions C e (CTDot X (CTPersist (CTOver TNat qual_top))).
+Proof.
+  apply (check_derived_effect fuel).
+  destruct (decide (infer_effect fuel (relational_bindings C) e = Some (observed_contract C))) as [H|].
+  - exact (Some (infer_effect_sound _ _ _ _ H)).
+  - exact None.
+Defined.
+#[export] Hint Extern 5 (SecurityAnswer CompletedExecutions ?C ?e ?T) =>
   (lazymatch type of C with effect_context =>
     lazymatch eval hnf in T with CTDot ?X _ => exact (check_effect_public 128 C e X) end end) : typeclass_instances.
 #[export] Instance unsupported_effect_target mode (C : effect_context) e T :

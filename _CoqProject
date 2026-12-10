@@ -205,3 +205,6 @@ ContextTyping/examples/PrivilegedReport.v
 ContextTyping/examples/SynthesisBenchmarks.v
 ContextTyping/examples/CallbackSelection.v
 ContextTyping/examples/OverwriteFrame.v
+ContextTyping/theories/IterationContracts.v
+CoreLang/theories/IndexedList.v
+ContextTyping/examples/PrivateLength.v

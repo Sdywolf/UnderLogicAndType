@@ -106,7 +106,7 @@ Fixpoint infer_effect fuel (G : gmap atom effect_type) e :=
     | _ => None end
   end.
 
-Local Lemma variable_effect_sound M G s t a T :
+Lemma variable_effect_sound M G s t a T :
   closed_env s -> closed_env t -> effect_inputs M G s t -> variable_effect G a = Some T ->
   related_value M T (msubst s a) (msubst t a).
 Proof.
