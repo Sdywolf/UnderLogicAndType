@@ -150,7 +150,7 @@ while read -r flag path name; do
   if [[ "$flag" == -R ]]; then loadpath+=(-R "$path" "$name"); fi
 done < _CoqProject
 rocq check -silent "${loadpath[@]}" ContextTyping.Soundness \
-  ContextTypingExamples.P4GNI ContextTypingExamples.DependentApplication ContextTypingExamples.SeparationModes \
+  ContextTypingExamples.Webstore ContextTypingExamples.P4GNI ContextTypingExamples.DependentApplication ContextTypingExamples.SeparationModes \
   ContextTypingExamples.H8StatePassing Denotation.ResultSeparation \
   Denotation.ProjectedResultProduct Denotation.IndexedTypeEquivalence \
   Denotation.UniformResultSeparation Denotation.ResultSeparationTransport \
@@ -172,7 +172,7 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 1 (G6) |
+| Positive NI/GNI programs | 17 | 2 (G6, N4) |
 | Negative programs with validated counterexamples | 5 | 0 |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
@@ -193,7 +193,23 @@ separately from type inference. The total checker returns Unknown for
 this program. In one Rocq 9.1.1 `-time` run, elaborating, proving and
 closing the completed status test took 0.046 s in total. The corresponding
 total-mode status test took 0.004 s to the displayed precision.
-The remaining 21 full targets have no direct checker verdict.
+
+For N4 (Webstore), `Webstore.direct_check` verifies the native
+`CTDot {product_id} (CTPersist number)` target in completed mode. The
+symbolic program allocates two cells, updates each address and reads the
+first. Both inputs are ordinary Over bindings. The array is a CoreLang
+read function and updates return a new read function. The verifier
+normalizes deterministic let, beta and match redexes on the open term.
+It checks that the returned symbolic variable belongs to the public key.
+A finite search budget can produce Unknown. Every successful reduction
+has a proof covering all closed input substitutions. The separate
+`allocated_heap_observations` theorem relates the result to allocation
+at any two fresh consecutive heap addresses, including heaps with other
+cells. This check has no SMT calls, callback assumptions or annotations.
+One Rocq `-time` run took 0.341 s to elaborate, prove and close the
+completed status and 0.008 s for the total-mode Unknown. Print Assumptions
+reports inherited proof irrelevance for the derivation and the heap
+correspondence. The remaining 20 full targets have no direct checker verdict.
 
 The native Dot proof now transports store-substituted inner denotations
 through nondeterministic lets. The checker instantiates dependent Dot
@@ -212,8 +228,8 @@ product characterization of the relational conjunct of the native type.
 `IndependentResults.arbitrary_natural` checks an infinite output
 capability for a closed generator in a context with a symbolic secret.
 
-The executable completed-execution judgment currently covers separation
-of a natural Over result. A successful check carries no general claim of
+The executable completed-execution judgment covers separation of natural
+Over results and public-fiber agreement for persistent natural Over results. A successful check carries no general claim of
 inhabitation. In particular, the divergence regression is verified in
 completed mode and Unknown in total mode. The modal entry point currently
 returns Verified or Unknown and has no counterexample-producing path. Higher-order effect annotations, constructive GNI

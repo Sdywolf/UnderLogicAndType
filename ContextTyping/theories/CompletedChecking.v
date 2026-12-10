@@ -1,5 +1,5 @@
 From ContextTyping Require Export ProgramInference.
-From ContextTyping Require Import BranchCoverage.
+From ContextTyping Require Import BranchCoverage SymbolicResults PublicResultTyping.
 From Denotation Require Import Notation ResultSeparation TypeEquivTermBase Context.
 From ContextAlgebra Require Import ResultSeparation.
 From CoreLang Require Import BasicTypingProps.
@@ -57,6 +57,9 @@ Ltac basic_derivation :=
     let w := eval hnf in v in change (value_has_type G w T);
     lazymatch w with
     | vfvar _ => apply VT_FVar; first [lookup_basic | shelve]
+    | vlam ?A ?body =>
+        let names := constr:(dom G : aset) in eapply VT_Lam with (L := names);
+        let x := fresh "arg" in let Hx := fresh "fresh_arg" in intros x Hx; basic_derivation
     | vconst ?c => exact (VT_Const G c)
     end
   end.
@@ -92,12 +95,37 @@ Proof.
   split; [unfold wf_ctx_under; now rewrite dom_empty_L|]. split; [exact HW|exact (erased_proof Hb)].
 Qed.
 
+Definition check_public_result fuel Γ e X `{ErasedCheck Γ e (TBase TNat)} : bool :=
+  match context_wf_dec ∅ Γ,
+        type_wf_dec 0 (dom (erase_ctx Γ)) (CTDot X (CTPersist (CTOver TNat qual_top))),
+        symbolic_result fuel e with
+  | left _, left _, Some (vfvar x) =>
+    match decide (erase_ctx Γ !! x = Some (TBase TNat)), decide (x ∈ lvars_fv X) with
+    | left _, left _ => @erased_ok Γ e (TBase TNat) H
+    | _, _ => false
+    end
+  | _, _, _ => false
+  end.
+
+Theorem check_public_result_sound fuel Γ e X `{ErasedCheck Γ e (TBase TNat)} :
+  check_public_result fuel Γ e X = true -> completed_nat_agreement Γ e X.
+Proof.
+  unfold check_public_result. destruct context_wf_dec as [HΓ|]; [|discriminate].
+  destruct type_wf_dec as [HW|]; [|discriminate].
+  destruct (symbolic_result fuel e) as [[c|i|x|t b|t f]|] eqn:E; try discriminate.
+  destruct decide as [Hlookup|]; [|discriminate]. destruct decide as [HX|]; [|discriminate].
+  intros Hb. eapply symbolic_public_agreement; [|exact Hlookup|exact HX|exact E].
+  split; [unfold wf_ctx_under; now rewrite dom_empty_L|]. split; [exact HW|exact (erased_proof Hb)].
+Qed.
+
 Inductive checking_mode := TotalCorrectness | CompletedExecutions.
 Inductive checked_judgment Γ e : checking_mode -> context_ty -> Prop :=
 | CheckedTotal T : has_context_type concrete_Φ ∅ Γ e T ->
     checked_judgment Γ e TotalCorrectness T
 | CheckedCompletedNat X : completed_nat_separation Γ e X ->
-    checked_judgment Γ e CompletedExecutions (CTResultSep X (CTOver TNat qual_top)).
+    checked_judgment Γ e CompletedExecutions (CTResultSep X (CTOver TNat qual_top))
+| CheckedCompletedLow X : completed_nat_agreement Γ e X ->
+    checked_judgment Γ e CompletedExecutions (CTDot X (CTPersist (CTOver TNat qual_top))).
 
 Inductive verification_status := Verified | Unknown.
 
@@ -119,6 +147,15 @@ Defined.
 Proof.
   destruct (check_completed_nat Γ e X) eqn:E.
   - refine {| check_mode_status := Verified |}. intros _. constructor. exact (@check_completed_nat_sound Γ e X H E).
+  - refine {| check_mode_status := Unknown |}. discriminate.
+Defined.
+
+#[export] Instance completed_public_check Γ e X `{ErasedCheck Γ e (TBase TNat)} :
+  ModeChecking CompletedExecutions Γ e (CTDot X (CTPersist (CTOver TNat qual_top))).
+Proof.
+  destruct (check_public_result 64 Γ e X) eqn:E.
+  - refine {| check_mode_status := Verified |}. intros _. constructor.
+    exact (@check_public_result_sound 64 Γ e X H E).
   - refine {| check_mode_status := Unknown |}. discriminate.
 Defined.
 

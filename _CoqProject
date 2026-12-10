@@ -155,6 +155,8 @@ ContextTyping/theories/RelationalEffects.v
 ContextTyping/theories/ContextLookup.v
 ContextTyping/theories/ContextSynthesis.v
 ContextTyping/theories/BranchCoverage.v
+ContextTyping/theories/SymbolicResults.v
+ContextTyping/theories/PublicResultTyping.v
 ContextTyping/theories/UniformReturns.v
 ContextTyping/theories/DotTyping.v
 ContextTyping/theories/ResultSeparationTyping.v
@@ -171,6 +173,7 @@ ContextTyping/examples/SharedClosure.v
 ContextTyping/examples/SeparationModes.v
 ContextTyping/examples/NativeGenerators.v
 ContextTyping/examples/P4GNI.v
+ContextTyping/examples/Webstore.v
 ContextTyping/examples/NativeCallbacks.v
 ContextTyping/examples/DependentApplication.v
 ContextTyping/examples/ServiceTyping.v
