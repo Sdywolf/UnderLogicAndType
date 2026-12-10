@@ -1,6 +1,7 @@
 From ContextTyping Require Export ContextSynthesis.
-From ContextTyping Require Import TypingRegular.
+From ContextTyping Require Import TypingRegular ResultSeparationTyping DotTyping UniformReturns.
 From ContextTypeLanguage Require Import WF.
+From ContextBase Require Import BaseTactics.
 From ContextBasicDenotation Require Import BasicTypingFormula.
 From ContextLogic Require Import FormulaConnectives FormulaSemantics.
 From ContextAlgebra Require Import ResourceInterfaceFacts.
@@ -12,6 +13,16 @@ Import ListNotations.
 Lemma closed_contract_open B x : basic_context_ty ∅ B -> cty_open 0 x B = B.
 Proof. intro H. apply (cty_open_above_lc_fresh 0); [lia|eapply basic_context_ty_lc; eauto|].
   pose proof (basic_context_ty_fv_subset _ _ H). set_solver. Qed.
+Lemma opened_indexed_closed_inner op X τ x :
+  basic_context_ty ∅ τ ->
+  cty_open 0 x (CTIndexed op X τ) = CTIndexed op (lvars_open 0 x X) τ.
+Proof. intro H. cbn [cty_open]. now rewrite closed_contract_open. Qed.
+
+Lemma opened_separation_closed_inner X τ x :
+  basic_context_ty ∅ τ ->
+  cty_open 0 x (CTResultSep X τ) = CTResultSep (lvars_open 0 x X) τ.
+Proof. apply opened_indexed_closed_inner. Qed.
+
 Lemma weaken_contract Γ A : basic_context_ty ∅ A -> wf_context_ty Γ A.
 Proof. intro H. eapply wf_context_ty_at_mono_env; [|exact H]; set_solver. Qed.
 Lemma extend_context Γ x A (HΓ : basic_ctx ∅ Γ) (HA : basic_context_ty ∅ A) :
@@ -62,6 +73,32 @@ Proof. pose proof (closed_contract_open B x HB) as E. rewrite <- E.
     inversion F; inversion X; subst; eapply TT_App; eassumption.
   - pose proof (basic_context_ty_fv_subset _ _ HA). pose proof (basic_context_ty_fv_subset _ _ HB). set_solver.
 Qed.
+(** Instantiate a dependent result at the symbolic argument. The original
+    closed-codomain rule remains useful under cofinite binders, where its
+    conclusion avoids computing an opening on an abstract fresh name. *)
+Lemma infer_dependent_application Γ f x A B
+    (closed : basic_context_ty ∅ (CTArrow A B))
+    (fresh_arg : x ∉ fv_value f)
+    (Hf : has_context_type concrete_Φ ∅ Γ (tret f) (CTArrow A B))
+    (Hx : has_context_type concrete_Φ ∅ Γ (tret (vfvar x)) A) :
+  has_context_type concrete_Φ ∅ Γ (tapp f (vfvar x)) (cty_open 0 x B).
+Proof.
+  destruct closed as [HA HB].
+  pose proof (typing_erase _ _ _ _ Hf) as F.
+  pose proof (typing_erase _ _ _ _ Hx) as X.
+  apply (CT_AppFun concrete_Φ ∅ Γ A B f x); try assumption.
+  - destruct (typing_wf _ _ _ _ Hf) as [HΓ _]. split; [exact HΓ|]. split.
+    + pose proof (basic_typing_contains_fv_tm _ _ _ X) as Hdom.
+      cbn [fv_tm fv_value] in Hdom.
+      eapply wf_context_ty_at_mono_env;
+        [|eapply (wf_context_ty_at_open_at 0 ∅ B x); [set_solver|exact HB]].
+      set_solver.
+    + rewrite cty_open_preserves_erasure.
+      inversion F; inversion X; subst; eapply TT_App; eassumption.
+  - pose proof (wf_context_ty_at_fv_subset _ _ _ HA).
+    pose proof (wf_context_ty_at_fv_subset _ _ _ HB). set_solver.
+Qed.
+
 Lemma infer_let Γ a b A B (HΓ : basic_ctx ∅ Γ) (HB : basic_context_ty ∅ B)
     (Ha : has_context_type concrete_Φ ∅ Γ a A)
     (Hbody : forall x, x ∉ ctx_dom Γ ->
@@ -91,6 +128,41 @@ Proof. destruct (type_wf_dec 0 ∅ τ); intuition discriminate. Qed.
 Lemma ctx_wf_checked Γ : (match context_wf_dec ∅ Γ with left _ => true | right _ => false end) = true -> basic_ctx ∅ Γ.
 Proof. destruct (context_wf_dec ∅ Γ); intuition discriminate. Qed.
 Ltac check_contract := first [assumption|apply type_wf_checked; vm_compute; reflexivity].
+Lemma uniform_separation_checked Γ e X τ c :
+  has_context_type concrete_Φ ∅ Γ e τ ->
+  (match type_wf_dec 0 (dom (erase_ctx Γ)) (CTResultSep X τ) with
+   | left _ => true | right _ => false end) = true ->
+  uniform_returns e c -> has_context_type concrete_Φ ∅ Γ e (CTResultSep X τ).
+Proof.
+  intros inner wf cert. apply CT_ResultSepUniform with (v := vconst c); [|exact inner|].
+  - destruct (typing_wf _ _ _ _ inner) as [HΓ [_ Hbasic]]. split; [exact HΓ|].
+    destruct type_wf_dec; [now split|discriminate].
+  - exact (uniform_returns_sound _ _ cert).
+Qed.
+
+(** An arbitrary closed term has the same completed result set in every
+    input store. Its inner contract must still be checked, including totality. *)
+Lemma closed_result_separation_checked Γ e X τ :
+  has_context_type concrete_Φ ∅ Γ e τ ->
+  (match type_wf_dec 0 (dom (erase_ctx Γ)) (CTResultSep X τ) with
+   | left _ => true | right _ => false end) = true ->
+  fv_tm e = ∅ -> has_context_type concrete_Φ ∅ Γ e (CTResultSep X τ).
+Proof.
+  intros inner wf closed.
+  assert (same : forall s v, TermEval.tm_eval_in_store s e v <->
+      TermEval.tm_eval_in_store ∅ e v).
+  { intros s v. pose proof (TermEval.tm_eval_in_store_restrict_fv_subset s e v ∅
+      ltac:(rewrite closed; reflexivity)) as H. now rewrite storeA_restrict_empty_set in H. }
+  apply CT_ResultSepCovered with (P := fun v => TermEval.tm_eval_in_store ∅ e v);
+    [|exact inner|intros s v Hv; exact (proj1 (same s v) Hv)|intros s u Hu v Hv; exact (proj2 (same s v) Hv)].
+  destruct (typing_wf _ _ _ _ inner) as [HΓ [_ Hbasic]]. split; [exact HΓ|].
+  destruct type_wf_dec; [now split|discriminate].
+Qed.
+
+Ltac certify_uniform :=
+  first [apply UniformLiteral | apply UniformLet; certify_uniform |
+         apply UniformMatch; certify_uniform].
+
 Ltac check_context := first [assumption|apply ctx_wf_checked; vm_compute; reflexivity].
 Ltac synth_binding :=
   first [apply here | apply left_binding; synth_binding | apply right_binding; synth_binding].
@@ -134,7 +206,18 @@ Ltac bidirectional dir :=
       let w := eval hnf in v in let z := eval hnf in u in
       change (has_context_type P S G (tapp w z) B)
   | _ => idtac end;
-  first [solve [numeric_subterm dir] |
+  first [lazymatch dir with checking =>
+    lazymatch goal with |- has_context_type _ _ _ _ ?T =>
+      lazymatch eval hnf in T with
+      | CTDot ∅ _ => apply introduce_empty_dot; bidirectional checking
+      | CTResultSep _ _ =>
+        first [apply closed_result_separation_checked;
+          [bidirectional checking | vm_compute; reflexivity | vm_compute; reflexivity]
+        | eapply uniform_separation_checked;
+          [bidirectional checking | vm_compute; reflexivity | certify_uniform]]
+      end end end |
+  solve [lazymatch dir with checking => apply infer_const; check_context end] |
+  solve [numeric_subterm dir] |
   lazymatch goal with
   | |- has_context_type _ _ ?G (tlete ?a ?b) ?B =>
       let d := synth_child G a in
@@ -156,7 +239,12 @@ Ltac bidirectional dir :=
       lazymatch dir with
       | checking =>
           let d := synth_child G e in
-          lazymatch d with @existT _ _ _ ?de => exact de end
+          lazymatch d with @existT _ _ _ ?de =>
+            first [exact de | eapply forget_result_separation; exact de |
+              let h := fresh "instantiated_contract" in pose proof de as h;
+              rewrite opened_indexed_closed_inner in h by check_contract;
+              base_swap_normalize;
+              first [exact h | eapply forget_result_separation; exact h]] end
       | synthesizing => lazymatch e with
         | tret (vfvar ?x) =>
             let A := contract_of_name G x in
@@ -166,10 +254,15 @@ Ltac bidirectional dir :=
             let d := synth_child G (tret f) in
             lazymatch d with @existT _ _ ?F ?df =>
               lazymatch eval hnf in F with CTArrow ?A ?C =>
-                apply (infer_application G f x A C);
-                  [check_context|check_contract|check_contract|
-                   cbn [fv_value]; first [rewrite not_elem_of_singleton; congruence|
-                     cbn [ctx_dom] in *; set_solver]|exact df|bidirectional checking] end end
+                first [
+                  apply (infer_application G f x A C);
+                    [check_context|check_contract|check_contract|
+                     cbn [fv_value]; first [rewrite not_elem_of_singleton; congruence|
+                       cbn [ctx_dom] in *; set_solver]|exact df|bidirectional checking]
+                | apply (infer_dependent_application G f x A C);
+                    [check_contract
+                    | cbn [fv_value]; set_solver
+                    | exact df | bidirectional checking] ] end end
         end
       end
   end].
