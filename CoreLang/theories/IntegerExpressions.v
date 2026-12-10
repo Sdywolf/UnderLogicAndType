@@ -48,6 +48,9 @@ Proof. template_subst. Qed.
 Lemma instantiate_less_integer (σ : env) a b :
   msubst σ (less_integer a b) = less_integer (msubst σ a) (msubst σ b).
 Proof. template_subst. Qed.
+Lemma instantiate_natural_integer (σ : env) a :
+  msubst σ (natural_integer a) = natural_integer (msubst σ a).
+Proof. template_subst. Qed.
 Lemma instantiate_if_term (σ : env) g t f :
   msubst σ (if_term g t f) = if_term (msubst σ g) (msubst σ t) (msubst σ f).
 Proof. template_subst. Qed.

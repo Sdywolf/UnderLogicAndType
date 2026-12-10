@@ -196,3 +196,19 @@ Proof.
   rewrite <- addition_code_correct. fold x y. unfold add_integer, addition_code.
   destruct (Nat.odd x), (Nat.odd y); exact R.
 Qed.
+
+(** Convert an unsigned natural code to the signed representation of the
+    same nonnegative magnitude before mixing natural and signed inputs. *)
+Definition natural_integer n := if_term (tprim op_eq0 n) (tret (vnat 0))
+    (post_primitive op_minus1 (add_nat n n)).
+Lemma natural_integer_run n : runs_to (natural_integer (vnat n)) (vnat (encode_nat (Z.of_nat n))).
+Proof.
+  unfold natural_integer.
+  pose proof (if_term_runs _ _ _ _ _ _ (eq_zero_run n) (ret_runs_to (vnat 0) (LC_const _))
+    (post_primitive_run _ _ op_minus1 (cnat (Nat.pred (n+n))) (add_nat_run n n)
+      (Prim_minus1 _) ltac:(intros ? H; inversion H; reflexivity))) as E.
+  destruct n as [|n]; [exact E|].
+  assert (K : encode_nat (Z.of_nat (S n)) = Nat.pred (S n + S n)).
+  { apply Nat2Z.inj. rewrite signed_code_Z. destruct (Z.ltb_spec 0 (Z.of_nat (S n))); lia. }
+  rewrite K. exact E.
+Qed.

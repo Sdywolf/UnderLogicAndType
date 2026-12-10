@@ -172,7 +172,7 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 5 (G1, G4, G6, N1, N4) |
+| Positive NI/GNI programs | 17 | 6 (G1, G3, G4, G6, N1, N4) |
 | Negative programs with validated counterexamples | 5 | 4 (G2, G5, H7, N3) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining 13 full targets have no direct checker verdict.
+correspondence. The remaining 12 full targets have no direct checker verdict.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -387,3 +387,25 @@ Times include elaborating, proving and closing the assertions with Rocq
 G1's world-level coverage uses inherited proof irrelevance. G2's
 counterexample additionally uses the existing functional and propositional
 extensionality assumptions. No solver axioms were introduced.
+
+
+### Conditional separation for a public natural minimum
+
+G3 (`PublicMinimum.conditional_separation`) checks the native nested
+target `CTDot {low} (CTResultSep {high} number)`. Its outer Dot takes an
+actual nonempty fiber of the input world. The separation proof exchanges
+completed observations within this fiber using the equality of the public
+column. Extra correlated columns are allowed. No precomputed output range
+or user-supplied matching function enters the checker.
+
+The low input is an unsigned natural and high is a signed integer. The
+verified `natural_integer` conversion preserves the former before signed
+comparison. In both branches `op_natGen` supplies an unbounded natural
+draw. One branch adds it to low; the other returns the maximum of the draw
+and low. The matching proof reconstructs a nonnegative witness and checks
+the complete branch condition and result. `source_observations` is an
+equivalence with the original ForEx computation for every natural low and
+signed high. The completed assertion took 0.249 s in Rocq 9.1.1 and the
+total-mode Unknown took 0.002 s. Both operational conversion theorems are
+closed under the global context. The world-level coverage and source
+correspondence use inherited proof irrelevance.

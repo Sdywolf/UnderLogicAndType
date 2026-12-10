@@ -181,6 +181,7 @@ ContextTyping/examples/HypraSecureTyping.v
 ContextTyping/examples/HypraSecureVC.v
 ContextTyping/examples/HypraInteger.v
 ContextTyping/examples/UnboundedInteger.v
+ContextTyping/examples/PublicMinimum.v
 ContextTyping/examples/HigherOrderNI.v
 ContextTyping/examples/FirstOrderNI.v
 ContextTyping/examples/SharedClosure.v

@@ -146,6 +146,14 @@ Definition completed_nat_persistent Γ e :=
     (forall s v, (m : WorldT) s -> tm_eval_in_store s e v -> exists n, v = vconst (cnat n)) /\
     forall s t u v, (m : WorldT) s -> (m : WorldT) t ->
       tm_eval_in_store s e u -> tm_eval_in_store t e v -> u = v.
+(** Nested Dot restricts the complete separation obligation to each
+    nonempty public fiber. Correlations with other input columns survive. *)
+Definition completed_fiber_separation Γ e L X :=
+  context_typing_wf ∅ Γ e (CTDot L (CTResultSep X (CTOver TNat qual_top))) /\
+  forall (m : WfWorldT), m ⊨ ctx_denote_under ∅ Γ -> forall key fiber,
+    res_fiber_from_projection m (lvars_fv L) key fiber ->
+    completed_result_separation fiber (lvars_fv X) e /\
+    forall s v, (fiber : WorldT) s -> tm_eval_in_store s e v -> exists n, v = vconst (cnat n).
 Inductive checked_judgment : ctx -> tm -> checking_mode -> context_ty -> Prop :=
 | CheckedTotal Γ e T : has_context_type concrete_Φ ∅ Γ e T ->
     checked_judgment Γ e TotalCorrectness T
@@ -157,6 +165,8 @@ Inductive checked_judgment : ctx -> tm -> checking_mode -> context_ty -> Prop :=
     checked_judgment Γ e CompletedExecutions (CTOver TNat q)
 | CheckedCompletedPersist Γ e : completed_nat_persistent Γ e ->
     checked_judgment Γ e CompletedExecutions (CTPersist (CTOver TNat qual_top))
+| CheckedCompletedFiber Γ e L X : completed_fiber_separation Γ e L X ->
+    checked_judgment Γ e CompletedExecutions (CTDot L (CTResultSep X (CTOver TNat qual_top)))
 | CheckedCompletedFunction kind Γ A B body :
     application_certificate kind Γ A B body ->
     let x := argument_name Γ A B body in
