@@ -28,6 +28,7 @@ ContextStore/Store.v
 ContextQualifier/theories/Qualifier.v
 ContextQualifier/theories/SupportPadding.v
 
+ContextAlgebra/theories/ResultSeparation.v
 ContextAlgebra/theories/ResourceCore.v
 ContextAlgebra/theories/ResourceAlgebra.v
 ContextAlgebra/theories/ResourceExtension.v
@@ -64,11 +65,16 @@ CoreLang/theories/LocallyNamelessExtra.v
 CoreLang/theories/LocallyNamelessProps.v
 CoreLang/theories/BasicTyping.v
 CoreLang/theories/BasicTypingProps.v
+CoreLang/theories/ErasedInference.v
 CoreLang/theories/Instantiation.v
 CoreLang/theories/InstantiationProps.v
 CoreLang/theories/SmallStep.v
 CoreLang/theories/OperationalResults.v
 CoreLang/theories/OperationalProps.v
+CoreLang/theories/BranchSteps.v
+CoreLang/theories/NatIteration.v
+CoreLang/theories/IntegerOperations.v
+CoreLang/theories/IntegerExpressions.v
 CoreLang/theories/StrongNormalization.v
 CoreLang/theories/Sugar.v
 
@@ -78,6 +84,7 @@ ContextTypeLanguage/theories/SyntaxRegular.v
 ContextTypeLanguage/theories/TypeOpen.v
 ContextTypeLanguage/theories/LtyEnv.v
 ContextTypeLanguage/theories/WF.v
+ContextTypeLanguage/theories/IndexedTypeExamples.v
 
 ContextBasicDenotation/theories/Notation.v
 ContextBasicDenotation/theories/StoreTyping.v
@@ -101,11 +108,18 @@ Denotation/theories/TypeEquivCore.v
 Denotation/theories/DenotationSetMapFacts.v
 Denotation/theories/ResultFirstOpen.v
 Denotation/theories/TypeEquivTermBase.v
+Denotation/theories/ResultSeparation.v
 Denotation/theories/TypeEquivTermResult.v
 Denotation/theories/TypeEquivFiberTransport.v
 Denotation/theories/TypeEquivFiberBaseCore.v
+Denotation/theories/IndexedTypeLaws.v
 Denotation/theories/TypeEquivFiberBaseProjected.v
+Denotation/theories/IndexedFiberTransport.v
+Denotation/theories/ResultSeparationTransport.v
+Denotation/theories/UniformResultSeparation.v
+Denotation/theories/ProjectedResultProduct.v
 Denotation/theories/TypeEquivBody.v
+Denotation/theories/IndexedTypeEquivalence.v
 Denotation/theories/TypeEquivArrow.v
 Denotation/theories/TypeEquivWand.v
 Denotation/theories/TypeEquivTLet.v
@@ -142,19 +156,42 @@ ContextTyping/theories/ObservationTyping.v
 ContextTyping/theories/ObservationContexts.v
 ContextTyping/theories/CoreObservationVC.v
 ContextTyping/theories/CallbackExecution.v
+ContextTyping/theories/RelationalEffects.v
 ContextTyping/theories/ContextLookup.v
 ContextTyping/theories/ContextSynthesis.v
+ContextTyping/theories/BranchCoverage.v
+ContextTyping/theories/SymbolicResults.v
+ContextTyping/theories/PublicResultTyping.v
+ContextTyping/theories/NumericInputWorld.v
+ContextTyping/theories/AgreementWitness.v
+ContextTyping/theories/ProbeInputs.v
+ContextTyping/theories/SeparationWitness.v
+ContextTyping/theories/UniformReturns.v
+ContextTyping/theories/DotTyping.v
+ContextTyping/theories/ResultSeparationTyping.v
 ContextTyping/theories/ProgramInference.v
+ContextTyping/theories/CompletedApplication.v
+ContextTyping/theories/CompletedChecking.v
+ContextTyping/theories/IntegerChecking.v
 ContextTyping/theories/SynthesisObservations.v
 
 -R ContextTyping/examples ContextTypingExamples
 ContextTyping/examples/HypraSecureTyping.v
 ContextTyping/examples/HypraSecureVC.v
+ContextTyping/examples/HypraInteger.v
 ContextTyping/examples/HigherOrderNI.v
 ContextTyping/examples/FirstOrderNI.v
 ContextTyping/examples/SharedClosure.v
+ContextTyping/examples/SeparationModes.v
 ContextTyping/examples/NativeGenerators.v
+ContextTyping/examples/P4GNI.v
+ContextTyping/examples/Webstore.v
+ContextTyping/examples/RedShift.v
+ContextTyping/examples/ReentrantSchedule.v
+ContextTyping/examples/FlipBit.v
+ContextTyping/examples/CoinAddition.v
 ContextTyping/examples/NativeCallbacks.v
+ContextTyping/examples/DependentApplication.v
 ContextTyping/examples/ServiceTyping.v
 ContextTyping/examples/H8StatePassing.v
 ContextTyping/examples/SynthesisBenchmarks.v
