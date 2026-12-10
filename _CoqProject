@@ -157,6 +157,7 @@ ContextTyping/theories/ObservationContexts.v
 ContextTyping/theories/CoreObservationVC.v
 ContextTyping/theories/CallbackExecution.v
 ContextTyping/theories/RelationalEffects.v
+ContextTyping/theories/EffectInference.v
 ContextTyping/theories/ContextLookup.v
 ContextTyping/theories/ContextSynthesis.v
 ContextTyping/theories/BranchCoverage.v
@@ -172,6 +173,7 @@ ContextTyping/theories/ResultSeparationTyping.v
 ContextTyping/theories/ProgramInference.v
 ContextTyping/theories/CompletedApplication.v
 ContextTyping/theories/CompletedChecking.v
+ContextTyping/theories/EffectChecking.v
 ContextTyping/theories/IntegerChecking.v
 ContextTyping/theories/IntegerChoices.v
 ContextTyping/theories/SynthesisObservations.v
@@ -197,4 +199,5 @@ ContextTyping/examples/NativeCallbacks.v
 ContextTyping/examples/DependentApplication.v
 ContextTyping/examples/ServiceTyping.v
 ContextTyping/examples/H8StatePassing.v
+ContextTyping/examples/ServiceEffects.v
 ContextTyping/examples/SynthesisBenchmarks.v

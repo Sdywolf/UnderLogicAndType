@@ -172,7 +172,7 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 6 (G1, G3, G4, G6, N1, N4) |
+| Positive NI/GNI programs | 17 | 7 (H8 conditional; G1, G3, G4, G6, N1, N4) |
 | Negative programs with validated counterexamples | 5 | 4 (G2, G5, H7, N3) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining 12 full targets have no direct checker verdict.
+correspondence. The remaining 11 full targets have no direct checker verdict.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -304,9 +304,7 @@ The constructed stores agree everywhere except the returned column. Both
 satisfy the entire context in one admissible world. The witness records the
 two completed reductions and different observations. The wrong-key Webstore
 regression exercises this check, and an out-of-scope key yields Unknown.
-Neither regression is an additional benchmark. Higher-order effect annotations, constructive GNI
-witness search, proof reconstruction for quantified verification
-conditions, and the other two negative benchmarks remain open.
+Neither regression is an additional benchmark. The later milestones below cover higher-order state passing and a fragment of quantified integer matching. N6 remains the outstanding negative benchmark.
 
 For G6, both `Print Assumptions P4GNI.program_derivation` and
 `Print Assumptions P4GNI.open_input_observations` report that the
@@ -409,3 +407,44 @@ signed high. The completed assertion took 0.249 s in Rocq 9.1.1 and the
 total-mode Unknown took 0.002 s. Both operational conversion theorems are
 closed under the global context. The world-level coverage and source
 correspondence use inherited proof irrelevance.
+
+### Modular state/effect checking for the lambda service
+
+An effect context contains ordinary erased declarations, relational
+contracts for the input columns, and a checked public observation of
+the result. The same `check_security_type` entry point accepts ordinary
+and effect-annotated contexts. Its evidence has the judgment for the
+actual context form. A successful annotated judgment is conditional on
+the callback contracts. Its world has the basic erased typing, and every
+pair of stores in the same public fiber must meet the relational declarations.
+This permits partially returning callbacks. Only their completed calls
+enter the security conclusion.
+
+An atomic annotation denotes a binary predicate on closed, locally
+closed values. The relational arrow requires that applying the actual
+two closures to related arguments produces related completed results.
+`EffectInference.infer_effect` synthesizes the result contract of each
+application, introduces the actual returned value at a fresh let binder,
+and continues on the opened body. Contract erasures must agree with the
+ordinary declarations. Matching currently uses equality of contract
+descriptors. The observer law converts a relation on *return values*
+into a defined public output; it has no program or execution premise.
+`effect_contract_arrow` introduces the curried contract from an existing
+`state_effect_contract` realized by the callback.
+
+H8 passes the original open `H8StatePassing.body` with both callbacks
+abstract. The source input representation includes the public initial
+state projection as a ghost column. The observed return decodes the
+boolean and final state, then reads the public projection of that state.
+`ServiceEffects.view_encoded` proves the observation law for every
+encoded source return. `source_rows` derives the paired-input assumptions
+from the two original abstract contracts, including arbitrary secrets,
+and `source_public_pair` recovers the full source observation from the
+inferred contract. The state relation allows different private components.
+No benchmark security theorem enters the checker.
+
+The completed assertion took 0.005 s in Rocq 9.1.1. Removing the
+intermediate state invariant returns Unknown (0.004 s). Total mode returns
+Unknown (below 0.001 s at the displayed precision). The contract inference
+and curried introduction proofs are closed under the global context. The
+conditional world-level judgment uses inherited proof irrelevance.

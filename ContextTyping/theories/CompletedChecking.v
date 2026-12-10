@@ -337,13 +337,32 @@ Defined.
 
 #[export] Instance unsupported_completed_target Γ e T : ModeChecking CompletedExecutions Γ e T | 100 :=
   unknown_answer _ _ _ _.
-Definition check_security_type mode Γ e T `{ModeChecking mode Γ e T} := check_mode_status.
-Theorem check_security_type_sound mode Γ e T `{ModeChecking mode Γ e T} :
-  check_security_type mode Γ e T = Verified -> checked_judgment Γ e mode T.
-Proof. apply check_mode_evidence. Qed.
-Definition check_security_type_refutation mode Γ e T `{ModeChecking mode Γ e T} :
-  check_security_type mode Γ e T = Refuted -> security_counterexample Γ e T :=
-  check_mode_counterexample.
+(** Contexts with additional, explicit relational assumptions use the
+    same status/evidence interface. Each context form fixes its judgment,
+    so a conditional derivation cannot inhabit the ordinary judgment. *)
+Class SecurityJudgments (C : Type) := {
+  security_verified : C -> tm -> checking_mode -> context_ty -> Prop;
+  security_refutation : C -> tm -> context_ty -> Type
+}.
+#[export] Instance native_judgments : SecurityJudgments ctx :=
+  {| security_verified := checked_judgment; security_refutation := security_counterexample |}.
+
+Class SecurityAnswer {C} `{SecurityJudgments C} (mode : checking_mode) (Γ : C) (e : tm) (T : context_ty) := {
+  answer_status : verification_status;
+  answer_verified : answer_status = Verified -> security_verified Γ e mode T;
+  answer_refuted : answer_status = Refuted -> security_refutation Γ e T
+}.
+#[export] Instance native_security_answer mode (Γ : ctx) e T `{ModeChecking mode Γ e T} :
+    SecurityAnswer mode Γ e T :=
+  {| answer_status := check_mode_status; answer_verified := check_mode_evidence;
+     answer_refuted := check_mode_counterexample |}.
+
+Definition check_security_type {C} `{SecurityJudgments C} mode (Γ : C) e T `{!SecurityAnswer mode Γ e T} := answer_status.
+Theorem check_security_type_sound {C} `{SecurityJudgments C} mode (Γ : C) e T `{!SecurityAnswer mode Γ e T} :
+  check_security_type mode Γ e T = Verified -> security_verified Γ e mode T.
+Proof. apply answer_verified. Qed.
+Definition check_security_type_refutation {C} `{SecurityJudgments C} mode (Γ : C) e T `{!SecurityAnswer mode Γ e T} :
+  check_security_type mode Γ e T = Refuted -> security_refutation Γ e T := answer_refuted.
 
 (** A counterexample inside an actual application also contradicts the
     security obligation of a total function. No termination counterexample
