@@ -53,3 +53,22 @@ Example unrelated_key :
   check_context_type environment call (CTResultSep {[LVFree 3%positive]} argument) = false.
 Proof. reflexivity. Qed.
 End SeparatedApplication.
+
+Module UniformClient.
+Definition nat_ty := CTOver TNat qual_top.
+Definition environment := CtxComma (CtxBind 1%positive (CTArrow nat_ty nat_ty))
+                                   (CtxBind 2%positive nat_ty).
+Definition program := tlete (tapp (vfvar 1%positive) (vfvar 2%positive))
+                            (tret (vconst (cnat 7))).
+Definition target := CTResultSep {[LVFree 2%positive]} (const_precise_ty (cnat 7)).
+
+Example direct_result_check : check_context_type environment program target = true.
+Proof. reflexivity. Qed.
+
+Example direct_result_derivation : has_context_type concrete_Φ ∅ environment program target.
+Proof. exact (check_context_type_sound environment program target direct_result_check). Qed.
+
+Example wrong_return : check_context_type environment program
+    (CTResultSep {[LVFree 2%positive]} (const_precise_ty (cnat 8))) = false.
+Proof. reflexivity. Qed.
+End UniformClient.

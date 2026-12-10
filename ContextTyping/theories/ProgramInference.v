@@ -1,5 +1,5 @@
 From ContextTyping Require Export ContextSynthesis.
-From ContextTyping Require Import TypingRegular ResultSeparationTyping.
+From ContextTyping Require Import TypingRegular ResultSeparationTyping UniformReturns.
 From ContextTypeLanguage Require Import WF.
 From ContextBase Require Import BaseTactics.
 From ContextBasicDenotation Require Import BasicTypingFormula.
@@ -123,6 +123,22 @@ Proof. destruct (type_wf_dec 0 ∅ τ); intuition discriminate. Qed.
 Lemma ctx_wf_checked Γ : (match context_wf_dec ∅ Γ with left _ => true | right _ => false end) = true -> basic_ctx ∅ Γ.
 Proof. destruct (context_wf_dec ∅ Γ); intuition discriminate. Qed.
 Ltac check_contract := first [assumption|apply type_wf_checked; vm_compute; reflexivity].
+Lemma uniform_separation_checked Γ e X τ c :
+  has_context_type concrete_Φ ∅ Γ e τ ->
+  (match type_wf_dec 0 (dom (erase_ctx Γ)) (CTResultSep X τ) with
+   | left _ => true | right _ => false end) = true ->
+  uniform_returns e c -> has_context_type concrete_Φ ∅ Γ e (CTResultSep X τ).
+Proof.
+  intros inner wf cert. apply CT_ResultSepUniform with (v := vconst c); [|exact inner|].
+  - destruct (typing_wf _ _ _ _ inner) as [HΓ [_ Hbasic]]. split; [exact HΓ|].
+    destruct type_wf_dec; [now split|discriminate].
+  - exact (uniform_returns_sound _ _ cert).
+Qed.
+
+Ltac certify_uniform :=
+  first [apply UniformLiteral | apply UniformLet; certify_uniform |
+         apply UniformMatch; certify_uniform].
+
 Ltac check_context := first [assumption|apply ctx_wf_checked; vm_compute; reflexivity].
 Ltac synth_binding :=
   first [apply here | apply left_binding; synth_binding | apply right_binding; synth_binding].
@@ -166,7 +182,14 @@ Ltac bidirectional dir :=
       let w := eval hnf in v in let z := eval hnf in u in
       change (has_context_type P S G (tapp w z) B)
   | _ => idtac end;
-  first [solve [numeric_subterm dir] |
+  first [lazymatch dir with checking =>
+    lazymatch goal with |- has_context_type _ _ _ _ ?T =>
+      lazymatch eval hnf in T with CTResultSep _ _ =>
+        eapply uniform_separation_checked;
+        [bidirectional checking | vm_compute; reflexivity | certify_uniform]
+      end end end |
+  solve [lazymatch dir with checking => apply infer_const; check_context end] |
+  solve [numeric_subterm dir] |
   lazymatch goal with
   | |- has_context_type _ _ ?G (tlete ?a ?b) ?B =>
       let d := synth_child G a in
