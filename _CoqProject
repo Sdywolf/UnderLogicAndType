@@ -65,6 +65,7 @@ CoreLang/theories/LocallyNamelessExtra.v
 CoreLang/theories/LocallyNamelessProps.v
 CoreLang/theories/BasicTyping.v
 CoreLang/theories/BasicTypingProps.v
+CoreLang/theories/ErasedInference.v
 CoreLang/theories/Instantiation.v
 CoreLang/theories/InstantiationProps.v
 CoreLang/theories/SmallStep.v
@@ -176,6 +177,7 @@ ContextTyping/examples/SeparationModes.v
 ContextTyping/examples/NativeGenerators.v
 ContextTyping/examples/P4GNI.v
 ContextTyping/examples/Webstore.v
+ContextTyping/examples/RedShift.v
 ContextTyping/examples/NativeCallbacks.v
 ContextTyping/examples/DependentApplication.v
 ContextTyping/examples/ServiceTyping.v

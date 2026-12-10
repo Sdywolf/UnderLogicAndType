@@ -173,7 +173,7 @@ constructs Rocq proofs. It does not invoke an external solver.
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
 | Positive NI/GNI programs | 17 | 2 (G6, N4) |
-| Negative programs with validated counterexamples | 5 | 0 |
+| Negative programs with validated counterexamples | 5 | 1 (N3) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
 `check_security_type CompletedExecutions environment program target`.
@@ -209,7 +209,24 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining 20 full targets have no direct checker verdict.
+correspondence. The remaining 19 full targets have no direct checker verdict.
+
+For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
+checker on an open recursive CoreLang loop. A public address reads one of
+four final fields. `source_observations` covers every address and every
+signed input. `full_source_NI_iff` proves that agreement at all addresses
+is equivalent to agreement of complete source tuples. The generic checker
+picks a free nonpublic column and replays two completed executions.
+`reported_source_rows` checks that its concrete stores encode public
+inputs (0,0,0), secrets 0 and 1, and identical address 0. The returned
+observations are 0 and 1. This case uses no supplied invariant, external
+solver or benchmark security theorem. A fuel limit or coinciding replay
+results give no counterexample. The checker verifies erased typing of
+binders and fixpoints structurally. Rocq 9.1.1 took 0.022 s to elaborate,
+prove and close the Refuted status and 0.003 s for total-mode Unknown.
+The scalar-to-source correspondence and equality of all fields are closed
+under the global context. The admissible-world refutation uses inherited
+proof irrelevance and functional and propositional extensionality.
 
 The native Dot proof now transports store-substituted inner denotations
 through nondeterministic lets. The checker instantiates dependent Dot
@@ -241,7 +258,7 @@ two completed reductions and different observations. The wrong-key Webstore
 regression exercises this check, and an out-of-scope key yields Unknown.
 Neither regression is an additional benchmark. Higher-order effect annotations, constructive GNI
 witness search, proof reconstruction for quantified verification
-conditions, and checker-produced negative benchmark evidence remain open.
+conditions, and the other four negative benchmarks remain open.
 
 For G6, both `Print Assumptions P4GNI.program_derivation` and
 `Print Assumptions P4GNI.open_input_observations` report that the

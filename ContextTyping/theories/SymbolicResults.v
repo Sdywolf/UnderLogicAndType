@@ -2,6 +2,22 @@ From CoreLang Require Import Syntax Sugar Instantiation InstantiationProps Local
 From ContextBasicDenotation Require Import TermEval TermSyntax.
 From ContextBase Require Import BaseTactics.
 
+Definition deterministic_primitive op k : option constant :=
+  match op with
+  | op_eq0 => Some (cbool (Nat.eqb k 0))
+  | op_plus1 => Some (cnat (S k))
+  | op_minus1 => Some (cnat (Nat.pred k))
+  | _ => None
+  end.
+
+Lemma deterministic_primitive_exact op k c : deterministic_primitive op k = Some c ->
+  forall w, steps (tprim op (vconst (cnat k))) (tret w) <-> w = vconst c.
+Proof.
+  destruct op; unfold deterministic_primitive; try discriminate; intros E w; injection E as <-; split.
+  all: try (intro R; apply reduction_prim_const in R as [u [Hr ->]]; inversion Hr; reflexivity).
+  all: intros ->; apply reduction_prim_intro; first [apply Prim_eq0 | apply Prim_plus1 | apply Prim_minus1].
+Qed.
+
 (** Values may contain free input names. A successful evaluation selects
     only deterministic redexes and keeps the resulting value symbolic. *)
 Fixpoint symbolic_result (fuel : nat) (e : tm) : option value :=
@@ -16,6 +32,8 @@ Fixpoint symbolic_result (fuel : nat) (e : tm) : option value :=
       | None => None
       end
     | tapp (vlam _ body) arg => symbolic_result n (open_tm 0 arg body)
+    | tapp (vfix T fn) arg => symbolic_result n (tapp (open_value 0 arg fn) (vfix T fn))
+    | tprim op (vconst (cnat k)) => option_map vconst (deterministic_primitive op k)
     | tmatch (vconst (cbool b)) l r => symbolic_result n (if b then l else r)
     | _ => None
     end
@@ -47,8 +65,24 @@ Proof.
       apply (proj1 (last σ HC HL w)). rewrite symbolic_open by assumption. exact Hw.
     + intro Hw. exists (msubst σ x). split; [apply (first σ HC HL); reflexivity|].
       pose proof (proj2 (last σ HC HL w) Hw) as R. rewrite symbolic_open in R by assumption. exact R.
-  - discriminate.
-  - destruct fn as [c|i|x|T body|T fn]; try discriminate.
+  - destruct x as [[|b|k]|x|i|T b|T f]; try discriminate.
+    destruct (deterministic_primitive op k) as [c|] eqn:P; [|discriminate].
+    intros E _. injection E as <-. split; [constructor|]. intros σ HC HL w.
+    rewrite msubst_tprim. repeat rewrite (msubst_fresh σ (vconst _)) by (cbn [fv_value]; set_solver).
+    apply deterministic_primitive_exact; exact P.
+  - destruct fn as [c|x|i|T body|T fn]; try discriminate.
+    2:{ intros E He. apply lc_app_iff_values in He as [Hf Ha].
+        pose proof (proj1 (lc_fix_iff_body T fn) Hf) as Hbody.
+        assert (Hcall : lc_tm (tapp (open_value 0 arg fn) (vfix T fn))).
+        { apply lc_app_iff_values. split; [apply body_open_value | ]; assumption. }
+        destruct (IH _ v E Hcall) as [Hv run]. split; [exact Hv|].
+        intros σ HC HL w. specialize (run σ HC HL w).
+        pose proof (msubst_lc σ (vfix T fn) HL Hf) as Hfix.
+        rewrite msubst_vfix in Hfix. apply lc_fix_iff_body in Hfix.
+        rewrite msubst_tapp, msubst_vfix, reduction_fix_iff by (assumption || now apply msubst_lc).
+        assert (Eopen : msubst σ (open_value 0 arg fn) = open_value 0 (msubst σ arg) (msubst σ fn))
+          by exact (msubst_open fn 0 arg σ HC HL Ha).
+        rewrite msubst_tapp, msubst_vfix, Eopen in run. exact run. }
     intros E He. destruct (proj1 (lc_app_iff_values _ _) He) as [Hf Harg].
     apply lc_lam_iff_body in Hf. destruct (IH _ v E (body_open_tm _ _ Hf Harg)) as [Hv call].
     split; [exact Hv|]. intros σ HC HL w.

@@ -2,7 +2,7 @@ From ContextTyping Require Export ProgramInference.
 From ContextTyping Require Import BranchCoverage SymbolicResults PublicResultTyping NumericInputWorld AgreementWitness.
 From Denotation Require Import Notation ResultSeparation TypeEquivTermBase Context.
 From ContextAlgebra Require Import ResultSeparation.
-From CoreLang Require Import BasicTypingProps.
+From CoreLang Require Import BasicTypingProps ErasedInference.
 From ContextBase Require Import BaseTactics.
 
 (** The first completed-execution rule covers nat-valued Over and native
@@ -72,8 +72,12 @@ Class ErasedCheck (Γ : ctx) (e : tm) (T : ty) := {
   (refine {| erased_ok := true |}; intros _;
     let env := eval cbn [erase_ctx erase_ty] in (erase_ctx G) in
     change (tm_has_type env e T); solve [unshelve basic_derivation; first [typeclasses eauto | lookup_basic]]) : typeclass_instances.
-#[export] Instance unknown_erasure G e T : ErasedCheck G e T | 100 :=
-  {| erased_ok := false; erased_proof := fun E => ltac:(discriminate) |}.
+#[export] Instance structural_erasure G e T : ErasedCheck G e T | 100.
+Proof.
+  destruct (decide (erased_term 128 (erase_ctx G) [] e = Some T)) as [E|].
+  - refine {| erased_ok := true |}. intros _. exact (proj2 (erased_inference_sound 128) _ _ _ E).
+  - refine {| erased_ok := false |}. discriminate.
+Defined.
 
 (** This decision certifies a completed-observation property. A successful
     answer supplies no execution witness. *)
@@ -173,11 +177,16 @@ Proof.
   destruct (context_wf_dec ∅ Γ) as [wf|]; [|exact None].
   destruct (type_wf_dec 0 (dom (erase_ctx Γ)) (CTDot X (CTPersist (CTOver TNat qual_top)))); [|exact None].
   destruct (@erased_ok Γ e (TBase TNat) H) eqn:Et; [|exact None].
-  destruct (symbolic_result fuel e) as [[c|x|i|t b|t f]|] eqn:E; [exact None| |exact None|exact None|exact None|exact None].
-  destruct (decide (x ∈ ctx_dom Γ)) as [Hx|]; [|exact None].
-  destruct (decide (x ∈ lvars_fv X)) as [|secret]; [exact None|].
-  exact (Some (symbolic_agreement_witness fuel Γ e X x flat wf
-    (basic_typing_regular_tm _ _ _ (erased_proof Et)) E Hx secret)).
+  pose (He := basic_typing_regular_tm _ _ _ (erased_proof Et)).
+  destruct (symbolic_result fuel e) as [v|] eqn:E.
+  - destruct v as [c|x|i|t b|t f]; [exact None| |exact None|exact None|exact None].
+    destruct (decide (x ∈ ctx_dom Γ)) as [Hx|]; [|exact None].
+    destruct (decide (x ∈ lvars_fv X)) as [|secret]; [exact None|].
+    exact (Some (symbolic_agreement_witness fuel Γ e X x flat wf He E Hx secret)).
+  - destruct (elements ((ctx_dom Γ ∩ fv_tm e) ∖ lvars_fv X)) as [|x rest]; [exact None|].
+    destruct (decide (x ∈ ctx_dom Γ)) as [Hx|]; [|exact None].
+    destruct (decide (x ∈ lvars_fv X)) as [|secret]; [exact None|].
+    exact (replay_agreement_witness fuel Γ e X x flat wf He Hx secret).
 Defined.
 
 #[export] Instance completed_public_check Γ e X `{ErasedCheck Γ e (TBase TNat)} `{NumericInputs Γ} :
