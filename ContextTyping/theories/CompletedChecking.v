@@ -1,5 +1,5 @@
 From ContextTyping Require Export ProgramInference.
-From ContextTyping Require Import BranchCoverage SymbolicResults PublicResultTyping NumericInputWorld AgreementWitness.
+From ContextTyping Require Import BranchCoverage SymbolicResults PublicResultTyping NumericInputWorld AgreementWitness SeparationWitness.
 From Denotation Require Import Notation ResultSeparation TypeEquivTermBase Context.
 From ContextAlgebra Require Import ResultSeparation.
 From CoreLang Require Import BasicTypingProps ErasedInference.
@@ -68,6 +68,9 @@ Class ErasedCheck (Γ : ctx) (e : tm) (T : ty) := {
   erased_ok : bool;
   erased_proof : erased_ok = true -> tm_has_type (erase_ctx Γ) e T
 }.
+#[export] Hint Extern 0 (ErasedCheck ?G ?e ?T) =>
+  (refine {| erased_ok := true |}; intros _; apply (proj2 (erased_inference_sound 128));
+    vm_compute; reflexivity) : typeclass_instances.
 #[export] Hint Extern 1 (ErasedCheck ?G ?e ?T) =>
   (refine {| erased_ok := true |}; intros _;
     let env := eval cbn [erase_ctx erase_ty] in (erase_ctx G) in
@@ -137,7 +140,9 @@ Inductive verification_status := Verified | Refuted | Unknown.
     world. Unsupported target shapes have no counterexample constructor. *)
 Inductive security_counterexample Γ e : context_ty -> Type :=
 | CounterexampleNI X : agreement_witness Γ e X ->
-    security_counterexample Γ e (CTDot X (CTPersist (CTOver TNat qual_top))).
+    security_counterexample Γ e (CTDot X (CTPersist (CTOver TNat qual_top)))
+| CounterexampleGNI X : separation_witness Γ e X ->
+    security_counterexample Γ e (CTResultSep X (CTOver TNat qual_top)).
 
 Class ModeChecking (mode : checking_mode) (Γ : ctx) (e : tm) (T : context_ty) := {
   check_mode_status : verification_status;
@@ -152,23 +157,58 @@ Definition unknown_answer mode Γ e T : ModeChecking mode Γ e T :=
   {| check_mode_status := Unknown; check_mode_evidence := fun E => ltac:(discriminate);
      check_mode_counterexample := fun E => ltac:(discriminate) |}.
 
-#[export] Instance total_mode_check Γ e T `{Checking Γ e T} : ModeChecking TotalCorrectness Γ e T.
+#[export] Instance total_mode_check Γ e T `{Checking Γ e T} : ModeChecking TotalCorrectness Γ e T | 10.
 Proof.
   destruct (check_context_type Γ e T) eqn:E; [apply verified_answer | apply unknown_answer].
   constructor. exact (check_context_type_sound _ _ _ E).
-Defined.
-
-#[export] Instance completed_mode_check Γ e X `{ErasedCheck Γ e (TBase TNat)} :
-  ModeChecking CompletedExecutions Γ e (CTResultSep X (CTOver TNat qual_top)).
-Proof.
-  destruct (check_completed_nat Γ e X) eqn:E; [apply verified_answer | apply unknown_answer].
-  constructor. exact (@check_completed_nat_sound Γ e X H E).
 Defined.
 
 Class NumericInputs (Γ : ctx) := { numeric_inputs : option (numeric_context Γ) }.
 #[export] Hint Extern 1 (NumericInputs ?Γ) =>
   (refine {| numeric_inputs := Some _ |}; solve [repeat constructor]) : typeclass_instances.
 #[export] Instance other_inputs Γ : NumericInputs Γ | 100 := {| numeric_inputs := None |}.
+
+Class SeparationHint (Γ : ctx) (e : tm) (X : lvset) := { schedule_candidate : option schedule_hint }.
+#[export] Instance no_separation_hint Γ e X : SeparationHint Γ e X | 100 := {| schedule_candidate := None |}.
+
+Definition find_separation_witness (fuel : nat) Γ e X `{ErasedCheck Γ e (TBase TNat)}
+    `{NumericInputs Γ} `{SeparationHint Γ e X} : option (separation_witness Γ e X).
+Proof.
+  destruct schedule_candidate as [hint|]; [|exact None].
+  destruct numeric_inputs as [flat|]; [|exact None].
+  destruct (context_wf_dec ∅ Γ) as [wf|]; [|exact None].
+  destruct (type_wf_dec 0 (dom (erase_ctx Γ)) (CTResultSep X (CTOver TNat qual_top))); [|exact None].
+  destruct (@erased_ok Γ e (TBase TNat) H) eqn:Et; [|exact None].
+  exact (validate_missing fuel Γ e X hint flat wf (basic_typing_regular_tm _ _ _ (erased_proof Et))).
+Defined.
+
+(** A completed missing match also falsifies the security component in
+    total mode, independently of whether termination checking succeeds. *)
+Definition checked_total_counterexample Γ e X (W : option (separation_witness Γ e X)) :
+    (match W with Some _ => true | None => false end) = true ->
+    ModeChecking TotalCorrectness Γ e (CTResultSep X (CTOver TNat qual_top)).
+Proof.
+  destruct W as [w|]; [intros _|discriminate].
+  exact {| check_mode_status := Refuted; check_mode_evidence := fun E => ltac:(discriminate);
+           check_mode_counterexample := fun _ => CounterexampleGNI Γ e X w |}.
+Defined.
+#[export] Hint Extern 1 (ModeChecking TotalCorrectness ?G ?e ?T) =>
+  (lazymatch eval hnf in T with
+   | CTResultSep ?X ?inner =>
+     let W := constr:(find_separation_witness 256 G e X) in
+     apply (checked_total_counterexample G e X W); vm_compute; reflexivity
+   end) : typeclass_instances.
+
+#[export] Instance completed_mode_check Γ e X `{ErasedCheck Γ e (TBase TNat)}
+    `{NumericInputs Γ} `{SeparationHint Γ e X} :
+  ModeChecking CompletedExecutions Γ e (CTResultSep X (CTOver TNat qual_top)).
+Proof.
+  destruct (check_completed_nat Γ e X) eqn:E.
+  - apply verified_answer. constructor. exact (@check_completed_nat_sound Γ e X H E).
+  - destruct (find_separation_witness 256 Γ e X) as [W|]; [|apply unknown_answer].
+    exact {| check_mode_status := Refuted; check_mode_evidence := fun F => ltac:(discriminate);
+             check_mode_counterexample := fun _ => CounterexampleGNI Γ e X W |}.
+Defined.
 
 Definition find_agreement_witness (fuel : nat) Γ e X `{ErasedCheck Γ e (TBase TNat)} `{NumericInputs Γ}
     : option (agreement_witness Γ e X).
@@ -216,4 +256,15 @@ Theorem refuted_agreement_is_false Γ e X
 Proof.
   intro E. pose proof (check_security_type_refutation _ _ _ _ E) as C.
   inversion C; subst. eapply agreement_witness_sound; eassumption.
+Qed.
+
+Theorem refuted_separation_is_false Γ e X
+    `{ModeChecking CompletedExecutions Γ e (CTResultSep X (CTOver TNat qual_top))} :
+  check_security_type CompletedExecutions Γ e (CTResultSep X (CTOver TNat qual_top)) = Refuted ->
+  ~ completed_nat_separation Γ e X.
+Proof.
+  intros E [_ all_worlds]. pose proof (check_security_type_refutation _ _ _ _ E) as C.
+  inversion C; subst. match goal with W : separation_witness _ _ _ |- _ =>
+    destruct (separation_witness_sound _ _ _ W) as [m [Hctx bad]]; exact (bad (proj1 (all_worlds m Hctx)))
+  end.
 Qed.

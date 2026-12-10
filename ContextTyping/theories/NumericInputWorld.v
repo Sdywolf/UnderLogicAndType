@@ -36,17 +36,19 @@ Proof.
   intros s [E _]. exact E.
 Defined.
 
-Lemma numeric_world_basic D x : x ∈ D ->
-  numeric_world D ⊨ basic_world_formula (<[LVFree x := TBase TNat]> ∅).
+Definition numeric_rows (m : WfWorldT) := forall s, (m : WorldT) s -> numeric_store s.
+
+Lemma numeric_world_basic (m : WfWorldT) x : numeric_rows m -> x ∈ worldA_dom (m : WorldT) ->
+  m ⊨ basic_world_formula (<[LVFree x := TBase TNat]> ∅).
 Proof.
-  intros Hx. apply basic_world_formula_models_iff. rewrite dom_insert_L, dom_empty_L, union_empty_r_L.
+  intros rows Hx. set (D := worldA_dom (m : WorldT)) in *. apply basic_world_formula_models_iff. rewrite dom_insert_L, dom_empty_L, union_empty_r_L.
   split; [intros z Hz; apply elem_of_singleton in Hz as ->; exact I|].
   rewrite lvars_fv_singleton_free. split; [change ({[x]} ⊆ D); set_solver|]. split.
   - rewrite dom_insert_L, dom_empty_L, union_empty_r_L.
     change ({[LVFree x]} ⊆ lvars_of_atoms D). unfold lvars_of_atoms. set_solver.
-  - intros t [s [[_ Hs] ->]] z T v Hz Hv.
+  - intros t [s [Hs ->]] z T v Hz Hv.
     apply lookup_insert_Some in Hz as [[Ez Et]|[_ Hz]]; [|rewrite lookup_empty in Hz; discriminate].
-    subst z T. rewrite lstore_lift_free_lookup_free in Hv. destruct (Hs x v Hv) as [n ->]. constructor.
+    subst z T. rewrite lstore_lift_free_lookup_free in Hv. destruct (rows s Hs x v Hv) as [n ->]. constructor.
 Qed.
 
 Inductive numeric_context : ctx -> Prop :=
@@ -54,10 +56,11 @@ Inductive numeric_context : ctx -> Prop :=
 | NCBind x : numeric_context (CtxBind x (CTOver TNat qual_top))
 | NCComma Γ Δ : numeric_context Γ -> numeric_context Δ -> numeric_context (CtxComma Γ Δ).
 
-Lemma numeric_context_admits Γ : numeric_context Γ -> forall Σ D,
-  basic_ctx (dom Σ) Γ -> ctx_dom Γ ⊆ D -> numeric_world D ⊨ ctx_denote_under Σ Γ.
+Lemma numeric_rows_admit Γ : numeric_context Γ -> forall Σ (m : WfWorldT),
+  numeric_rows m -> basic_ctx (dom Σ) Γ ->
+  ctx_dom Γ ⊆ worldA_dom (m : WorldT) -> m ⊨ ctx_denote_under Σ Γ.
 Proof.
-  induction 1 as [|x|Γ Δ HG IH HD JH]; intros Σ D Hwf HDom.
+  induction 1 as [|x|Γ Δ HG IH HD JH]; intros Σ m rows Hwf HDom.
   - cbn [ctx_denote_under ctx_fv erase_ctx]. rewrite storeA_restrict_empty_set.
     apply res_models_and_iff. split; [apply basic_world_formula_empty|apply res_models_true].
   - rewrite ctx_denote_under_minimal. cbn [ctx_fv]. rewrite top_over_no_free_vars, storeA_restrict_empty_set.
@@ -65,8 +68,13 @@ Proof.
     + apply over_top_basic.
     + apply lookup_insert_eq.
     + unfold ty_denote. apply over_top_denotation_gas, (primop_arg_guard_formula op_eq0 x).
-      apply numeric_world_basic. apply HDom. cbn [ctx_dom]. set_solver.
+      apply numeric_world_basic; [exact rows|]. apply HDom. cbn [ctx_dom]. set_solver.
   - destruct Hwf as [HΓ [HΔ _]]. cbn [ctx_dom] in HDom. apply ctx_denote_under_comma_intro; [exact HΓ| |].
-    + apply IH; [exact HΓ|set_solver].
-    + apply JH; [|set_solver]. change (basic_ctx (dom ((Σ : gmap atom ty) ∪ erase_ctx Γ : gmap atom ty)) Δ). rewrite dom_union_L, (basic_ctx_erase_dom _ _ HΓ). exact HΔ.
+    + apply IH; [exact rows|exact HΓ|set_solver].
+    + apply JH; [exact rows| |set_solver]. change (basic_ctx (dom ((Σ : gmap atom ty) ∪ erase_ctx Γ : gmap atom ty)) Δ). rewrite dom_union_L, (basic_ctx_erase_dom _ _ HΓ). exact HΔ.
 Qed.
+
+
+Lemma numeric_context_admits Γ : numeric_context Γ -> forall Σ D,
+  basic_ctx (dom Σ) Γ -> ctx_dom Γ ⊆ D -> numeric_world D ⊨ ctx_denote_under Σ Γ.
+Proof. intros flat Σ D wf HD. apply numeric_rows_admit; auto. intros s [_ Hs]. exact Hs. Qed.

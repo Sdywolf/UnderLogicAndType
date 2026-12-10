@@ -173,7 +173,7 @@ constructs Rocq proofs. It does not invoke an external solver.
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
 | Positive NI/GNI programs | 17 | 2 (G6, N4) |
-| Negative programs with validated counterexamples | 5 | 1 (N3) |
+| Negative programs with validated counterexamples | 5 | 2 (N3, H7) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
 `check_security_type CompletedExecutions environment program target`.
@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining 19 full targets have no direct checker verdict.
+correspondence. The remaining 18 full targets have no direct checker verdict.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -227,6 +227,26 @@ prove and close the Refuted status and 0.003 s for total-mode Unknown.
 The scalar-to-source correspondence and equality of all fields are closed
 under the global context. The admissible-world refutation uses inherited
 proof irrelevance and functional and propositional extensionality.
+
+For H7 (`ReentrantSchedule`), the parent and child call the same captured
+closure. The state-passing implementation sequences both writes, the
+callback and the final read. A preemption hook takes the parent read or
+resumes the child with the same cell contents. `source_schedules` proves
+exact agreement with the source parent-read prefixes for every signed
+secret. The scheduler hints give the input codes for 2 and 0 and the
+two schedules, before the child runs and just after its first write.
+They supply no output or exclusion proof. `validate_missing` replays both
+from the open checker input, then `excludes_result` checks every small
+step reachable under secret 2 against the unmatched output 0. The
+two-row input world denotes the declared context. Tests reject a common
+output and an incomplete schedule. The checked witness also falsifies
+the total security component via `witness_refutes_total_separation`.
+Both modes returned Refuted (0.025 s completed, 0.032 s total in one
+Rocq 9.1.1 run). No external solver was used. The source correspondence
+and the implication from a validated witness to failure of the total
+product are closed under the global context. The completed refutation
+uses inherited proof irrelevance and functional and propositional
+extensionality. This result concerns the parent's public read.
 
 The native Dot proof now transports store-substituted inner denotations
 through nondeterministic lets. The checker instantiates dependent Dot
@@ -258,7 +278,7 @@ two completed reductions and different observations. The wrong-key Webstore
 regression exercises this check, and an out-of-scope key yields Unknown.
 Neither regression is an additional benchmark. Higher-order effect annotations, constructive GNI
 witness search, proof reconstruction for quantified verification
-conditions, and the other four negative benchmarks remain open.
+conditions, and the other three negative benchmarks remain open.
 
 For G6, both `Print Assumptions P4GNI.program_derivation` and
 `Print Assumptions P4GNI.open_input_observations` report that the
