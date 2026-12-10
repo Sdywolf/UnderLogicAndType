@@ -249,6 +249,16 @@ Inductive has_context_type (Φ : primop_ctx) (Σ : gmap atom ty) : ctx -> tm -> 
       (forall σ w, TermEval.tm_eval_in_store σ e w -> w = v) ->
       has_context_type Φ Σ Γ e (CTResultSep X τ)
 
+  (** An upper bound on all results is covered at each input with a
+      completion. The existing inner judgment supplies must-termination. *)
+  | CT_ResultSepCovered Γ e X τ (P : value -> Prop) :
+      context_typing_wf Σ Γ e (CTResultSep X τ) ->
+      has_context_type Φ Σ Γ e τ ->
+      (forall s v, TermEval.tm_eval_in_store s e v -> P v) ->
+      (forall s u, TermEval.tm_eval_in_store s e u ->
+        forall v, P v -> TermEval.tm_eval_in_store s e v) ->
+      has_context_type Φ Σ Γ e (CTResultSep X τ)
+
 where "Γ ⊢ᶜ [ Φ ; Σ ] e ⋮ τ" := (has_context_type Φ Σ Γ e τ).
 
 #[global] Hint Constructors has_context_type : core.

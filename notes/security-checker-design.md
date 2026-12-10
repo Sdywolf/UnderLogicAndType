@@ -152,6 +152,7 @@ done < _CoqProject
 rocq check -silent "${loadpath[@]}" ContextTyping.Soundness \
   ContextTypingExamples.DependentApplication ContextTypingExamples.SeparationModes \
   ContextTypingExamples.H8StatePassing Denotation.ResultSeparation \
+  Denotation.ProjectedResultProduct Denotation.IndexedTypeEquivalence \
   Denotation.UniformResultSeparation Denotation.ResultSeparationTransport \
   ContextTyping.ResultSeparationTyping ContextTypeLanguage.IndexedTypeExamples
 ```
@@ -178,11 +179,24 @@ All 22 full-target invocations are outstanding. There are no per-benchmark
 timings, solver invocations or reconstruction rates to report. Rebuilding
 the existing benchmark theorems measures a different operation.
 
-The type-level Dot proof still needs a let-transport theorem for the
-substituted inner denotation on every projected input fiber. The native
-Result Separation formula and its operational completed-result
-characterization also need a general equivalence on arbitrary projected
-worlds. The termination-insensitive relation lacks a complete executable
+The native Dot proof now transports store-substituted inner denotations
+through nondeterministic lets. The checker instantiates dependent Dot
+keys at calls and introduces empty-key Dot. The general NI introduction
+rule for public fibers remains open.
+
+For total programs, `ProjectedResultProduct.native_separation_iff_product`
+equates the native separation formula with the Cartesian product of the
+input-key and output projections. Its assumptions require a scoped formula,
+locally closed indices and term, key and term support inside the input
+index, closed input values on the term support, and totality. It permits
+additional correlated input columns and unbounded output capabilities.
+Together with `IndexedTypeLaws.result_sep_denote_iff` this supplies the
+product characterization of the relational conjunct of the native type.
+`CT_ResultSepCovered` checks an upper bound and per-input coverage.
+`IndependentResults.arbitrary_natural` checks an infinite output
+capability for a closed generator in a context with a symbolic secret.
+
+The termination-insensitive relation lacks a complete executable
 typing judgment. Higher-order effect annotations, constructive GNI
 witness search, proof reconstruction for quantified verification
 conditions, and checker-produced negative benchmark evidence remain open.

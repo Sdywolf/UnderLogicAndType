@@ -92,3 +92,17 @@ Example introduce_nested_empty_key :
   check_context_type environment call (CTDot ∅ (CTDot {[LVFree 2%positive]} argument)) = true.
 Proof. reflexivity. Qed.
 End DotApplication.
+
+Module IndependentResults.
+Definition environment := CtxBind 1%positive (CTOver TNat qual_top).
+Definition generator := tprim op_natGen (vconst cunit).
+Definition target := CTResultSep {[LVFree 1%positive]} (range_type every_nat).
+
+(** The result capability is infinite for each secret input. *)
+Example arbitrary_natural : check_context_type environment generator target = true.
+Proof. reflexivity. Qed.
+
+Example wrong_range : check_context_type environment generator
+    (CTResultSep {[LVFree 1%positive]} (range_type (listed (0 :: nil)))) = false.
+Proof. reflexivity. Qed.
+End IndependentResults.

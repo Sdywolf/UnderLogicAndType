@@ -140,6 +140,25 @@ Proof.
   - exact (uniform_returns_sound _ _ cert).
 Qed.
 
+(** An arbitrary closed term has the same completed result set in every
+    input store. Its inner contract must still be checked, including totality. *)
+Lemma closed_result_separation_checked Γ e X τ :
+  has_context_type concrete_Φ ∅ Γ e τ ->
+  (match type_wf_dec 0 (dom (erase_ctx Γ)) (CTResultSep X τ) with
+   | left _ => true | right _ => false end) = true ->
+  fv_tm e = ∅ -> has_context_type concrete_Φ ∅ Γ e (CTResultSep X τ).
+Proof.
+  intros inner wf closed.
+  assert (same : forall s v, TermEval.tm_eval_in_store s e v <->
+      TermEval.tm_eval_in_store ∅ e v).
+  { intros s v. pose proof (TermEval.tm_eval_in_store_restrict_fv_subset s e v ∅
+      ltac:(rewrite closed; reflexivity)) as H. now rewrite storeA_restrict_empty_set in H. }
+  apply CT_ResultSepCovered with (P := fun v => TermEval.tm_eval_in_store ∅ e v);
+    [|exact inner|intros s v Hv; exact (proj1 (same s v) Hv)|intros s u Hu v Hv; exact (proj2 (same s v) Hv)].
+  destruct (typing_wf _ _ _ _ inner) as [HΓ [_ Hbasic]]. split; [exact HΓ|].
+  destruct type_wf_dec; [now split|discriminate].
+Qed.
+
 Ltac certify_uniform :=
   first [apply UniformLiteral | apply UniformLet; certify_uniform |
          apply UniformMatch; certify_uniform].
@@ -192,8 +211,10 @@ Ltac bidirectional dir :=
       lazymatch eval hnf in T with
       | CTDot ∅ _ => apply introduce_empty_dot; bidirectional checking
       | CTResultSep _ _ =>
-        eapply uniform_separation_checked;
-        [bidirectional checking | vm_compute; reflexivity | certify_uniform]
+        first [apply closed_result_separation_checked;
+          [bidirectional checking | vm_compute; reflexivity | vm_compute; reflexivity]
+        | eapply uniform_separation_checked;
+          [bidirectional checking | vm_compute; reflexivity | certify_uniform]]
       end end end |
   solve [lazymatch dir with checking => apply infer_const; check_context end] |
   solve [numeric_subterm dir] |

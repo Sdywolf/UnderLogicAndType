@@ -112,6 +112,7 @@ Denotation/theories/TypeEquivFiberBaseProjected.v
 Denotation/theories/IndexedFiberTransport.v
 Denotation/theories/ResultSeparationTransport.v
 Denotation/theories/UniformResultSeparation.v
+Denotation/theories/ProjectedResultProduct.v
 Denotation/theories/TypeEquivBody.v
 Denotation/theories/IndexedTypeEquivalence.v
 Denotation/theories/TypeEquivArrow.v
