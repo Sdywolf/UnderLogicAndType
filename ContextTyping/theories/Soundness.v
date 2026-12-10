@@ -18,7 +18,7 @@ From ContextBasicDenotation Require Import StoreTyping TermExtension TermTLet Qu
   BasicTypingFormula RelevantEnv TermSyntax.
 From Denotation Require Import Context
   ResultFirstOpen
-  TypeEquivCore
+  TypeEquivCore IndexedTypeLaws UniformResultSeparation
   TypeEquivFiberBaseCore TypeEquivFiberBaseProjected
   TypeEquivTLet
   TypePersistArrow
@@ -973,6 +973,32 @@ Proof.
   - exact Harg.
 Qed.
 
+Lemma fundamental_uniform_result Σ Γ e X τ v :
+  context_typing_wf Σ Γ e (CTResultSep X τ) ->
+  ctx_denote_under Σ Γ ⊫ ty_denote_under Σ Γ τ e ->
+  (forall σ w, tm_eval_in_store σ e w -> w = v) ->
+  ctx_denote_under Σ Γ ⊫ ty_denote_under Σ Γ (CTResultSep X τ) e.
+Proof.
+  intros Hwf IH Hfixed m Hctx. specialize (IH m Hctx).
+  pose proof (context_typing_wf_denot_static_guard_full _ _ _ _ _ Hwf Hctx) as Hstatic.
+  pose proof (ty_denote_under_total _ _ _ _ _ IH) as Htotal.
+  set (T := CTResultSep X τ).
+  set (Δ := atom_env_to_lty_env (erase_ctx Γ)).
+  assert (Hz : m ⊨ ty_denote_gas 0 Δ T e).
+  { apply ty_denote_gas_zero_of_guard_formula, ty_guard_relevant_of_static_full_total; assumption. }
+  apply result_sep_denote_iff. split; [exact Hz|]. split; [exact IH|].
+  apply uniform_result_separates with (v := v).
+  - exact (ty_denote_gas_zero_lc_relevant_env _ _ _ _ Hz).
+  - destruct Hwf as [_ [HW _]]. destruct HW as [HX _].
+    intros z Hz'. destruct z as [k|a]; [|exact I].
+    specialize (HX _ Hz'). cbn in HX. lia.
+  - exact (context_typing_wf_lc_tm _ _ _ _ Hwf).
+  - exact (ty_denote_gas_zero_tm_lvars_dom _ _ _ _ Hz).
+  - pose proof (ty_denote_gas_scope_from_zero_any 1 _ _ _ _ Hz) as Hscope.
+    apply formula_scoped_and_r in Hscope. apply formula_scoped_and_r in Hscope. exact Hscope.
+  - exact Hfixed.
+Qed.
+
 (** ** Fundamental theorem *)
 
 Theorem Fundamental (Σ : gmap atom ty) (Γ : ctx) (e : tm) (τ : context_ty) :
@@ -998,6 +1024,7 @@ Proof.
   - eapply fundamental_match_true_case; eauto.
   - eapply fundamental_match_false_case; eauto.
   - intros m _. apply closed_base_denote; assumption.
+  - eapply fundamental_uniform_result; eassumption.
 Qed.
 
 (** ** Denotational soundness *)

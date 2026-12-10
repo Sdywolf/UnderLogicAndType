@@ -9,7 +9,8 @@
     function-valued terms need not remain equivalent in the nondeterministic
     setting. *)
 
-From Denotation Require Import Notation TypeDenote TypeDenoteRegular.
+From Denotation Require Import Notation TypeDenote TypeDenoteRegular
+  IndexedTypeLaws ResultSeparationTransport.
 From Denotation Require Import
   TypeEquivCore
   TypeEquivTermBase
@@ -1297,7 +1298,7 @@ Proof.
       Σ τ (tlete e1 e2) mx Hzero_tlet) as Hguard_tlet.
     pose proof (ty_denote_gas_scope_from_zero_any
       (S gas) Σ τ (tlete e1 e2) mx Hzero_tlet) as Hscope_tlet_full.
-    destruct τ as [b φ|b φ|τ1 τ2|τ1 τ2|τ1 τ2|τx τr|τx τr|τ1];
+    destruct τ as [b φ|b φ|τ1 τ2|τ1 τ2|τ1 τ2|τx τr|τx τr|τ1|op X inner];
       cbn [ty_denote_gas] in Hbody |- *;
       rewrite res_models_and_iff in Hbody |- *;
       destruct Hbody as [_ Hbody].
@@ -1368,6 +1369,12 @@ Proof.
       eapply (tlet_persist_body_transport
         gas Σ τ1 (e2 ^^ x) (tlete e1 e2) mx);
         [exact Hzero_body|exact Hzero_tlet|exact Htlet_to_body|exact Hbody].
+    + destruct op. split; [exact Hguard_tlet|].
+      apply res_models_and_iff in Hbody as [Hinner Hsep]. apply res_models_and_iff. split.
+      * eapply IH; eauto using indexed_inner_guard.
+        unfold fv_cty, context_ty_lvars in Hxτ |- *.
+        cbn [context_ty_lvars_at] in Hxτ. rewrite lvars_fv_union in Hxτ. set_solver.
+      * eapply result_separation_transport; [exact Hfib|exact Hsep].
 Qed.
 
 Local Lemma tlet_intro_denotation_reverse
@@ -1393,7 +1400,7 @@ Proof.
       Σ τ (e2 ^^ x) mx Hzero_body) as Hguard_body.
     pose proof (ty_denote_gas_scope_from_zero_any
       (S gas) Σ τ (e2 ^^ x) mx Hzero_body) as Hscope_body_full.
-    destruct τ as [b φ|b φ|τ1 τ2|τ1 τ2|τ1 τ2|τx τr|τx τr|τ1];
+    destruct τ as [b φ|b φ|τ1 τ2|τ1 τ2|τ1 τ2|τx τr|τx τr|τ1|op X inner];
       cbn [ty_denote_gas] in Htlet |- *;
       rewrite res_models_and_iff in Htlet |- *;
       destruct Htlet as [_ Htlet].
@@ -1464,6 +1471,12 @@ Proof.
       eapply (tlet_persist_body_transport
         gas Σ τ1 (tlete e1 e2) (e2 ^^ x) mx);
         [exact Hzero_tlet|exact Hzero_body|exact Hbody_to_tlet|exact Htlet].
+    + destruct op. split; [exact Hguard_body|].
+      apply res_models_and_iff in Htlet as [Hinner Hsep]. apply res_models_and_iff. split.
+      * eapply IH; eauto using indexed_inner_guard.
+        unfold fv_cty, context_ty_lvars in Hxτ |- *.
+        cbn [context_ty_lvars_at] in Hxτ. rewrite lvars_fv_union in Hxτ. set_solver.
+      * eapply result_separation_transport; [exact Hfib_sym|exact Hsep].
 Qed.
 
 Lemma tlet_intro_denotation

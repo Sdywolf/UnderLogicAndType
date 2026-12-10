@@ -241,6 +241,14 @@ Inductive has_context_type (Φ : primop_ctx) (Σ : gmap atom ty) : ctx -> tm -> 
       (forall v, steps e (tret v) <-> exists c, P c /\ v = vconst c) ->
       has_context_type Φ Σ Γ e (closed_base_type b P)
 
+  (** A uniform completed observation separates from any well-scoped key.
+      Totality and the inner refinement come from the ordinary typing premise. *)
+  | CT_ResultSepUniform Γ e X τ v :
+      context_typing_wf Σ Γ e (CTResultSep X τ) ->
+      has_context_type Φ Σ Γ e τ ->
+      (forall σ w, TermEval.tm_eval_in_store σ e w -> w = v) ->
+      has_context_type Φ Σ Γ e (CTResultSep X τ)
+
 where "Γ ⊢ᶜ [ Φ ; Σ ] e ⋮ τ" := (has_context_type Φ Σ Γ e τ).
 
 #[global] Hint Constructors has_context_type : core.

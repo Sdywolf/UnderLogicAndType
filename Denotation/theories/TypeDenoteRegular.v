@@ -377,6 +377,22 @@ Proof.
   set_solver.
 Qed.
 
+Lemma formula_open_env_bound_columns η (D : lvset) :
+  open_env_fresh_for_lvars η D ->
+  formula_open_env η (FOver (FAtom (qual_top_on D)) : FormulaT) =
+  FOver (FAtom (qual_top_on (lvars_open_env η D))).
+Proof.
+  rewrite formula_open_env_over, formula_open_env_atom.
+  induction η as [|k x η Hfresh Hfold IH] using fin_maps.map_fold_ind.
+  - intros _. unfold qual_open_env. rewrite map_fold_empty, lvars_open_env_empty. reflexivity.
+  - intro Henv.
+    pose proof (open_env_fresh_for_lvars_insert_head η k x D Hfresh Henv) as Hhead.
+    pose proof (open_env_fresh_for_lvars_insert_tail η k x D Hfresh Henv) as Htail.
+    specialize (IH Htail). injection IH as IH.
+    unfold qual_open_env in *. rewrite Hfold, IH, qual_open_atom_top_on.
+    rewrite lvars_open_env_insert_fresh by assumption. reflexivity.
+Qed.
+
 Lemma formula_open_env_ty_denote_gas η gas Σ τ e :
   open_env_fresh_for_lvars η (dom Σ ∪ (context_ty_lvars τ ∪ tm_lvars e)) ->
   open_env_values_inj η ->
@@ -389,7 +405,7 @@ Proof.
   revert Σ τ e η.
   induction gas as [|gas IH]; intros Σ τ e η Hfresh Hinj.
   - apply formula_open_env_ty_denote_gas_zero; assumption.
-  - destruct τ as [b φ|b φ|τ1 τ2|τ1 τ2|τ1 τ2|τx τr|τx τr|τ1].
+  - destruct τ as [b φ|b φ|τ1 τ2|τ1 τ2|τ1 τ2|τx τr|τx τr|τ1|op keys inner].
 	    + denot_open_env_qual_case η Hfresh Hinj Σ (CTOver b φ) φ e.
 	    + denot_open_env_qual_case η Hfresh Hinj Σ (CTUnder b φ) φ e.
     + denot_open_env_binary_case IH Hfresh Hinj.
@@ -780,6 +796,35 @@ Proof.
         (try exact Hinj; apply open_env_values_inj_lift; exact Hinj).
       rewrite open_tm_env_lift_tret_bound0.
       reflexivity.
+    + assert (HX : open_env_fresh_for_lvars η keys).
+      { eapply open_env_fresh_for_lvars_mono; [|exact Hfresh].
+        cbn [context_ty_lvars context_ty_lvars_at]. rewrite lvars_at_depth_0. set_solver. }
+      assert (Hinner : open_env_fresh_for_lvars η (dom Σ ∪ (context_ty_lvars inner ∪ tm_lvars e))).
+      { eapply open_env_fresh_for_lvars_mono; [|exact Hfresh].
+        cbn [context_ty_lvars context_ty_lvars_at]. set_solver. }
+      destruct op; cbn [ty_denote_gas]; rewrite formula_open_env_and,
+        formula_open_env_denot_guard by assumption;
+        rewrite open_cty_env_indexed by assumption; cbn [ty_denote_gas].
+      * rewrite formula_open_env_and, IH by assumption. f_equal. f_equal.
+        unfold result_separation_formula.
+        rewrite formula_open_env_forall by assumption. rewrite formula_open_env_impl.
+        rewrite open_env_lift_expr_result_at_shift0_core.
+        2: { rewrite <- open_env_shift_from_zero. apply open_env_shift_from_fresh_for_lvars.
+             eapply open_env_fresh_for_lvars_mono; [|exact Hfresh].
+             pose proof (relevant_env_dom_subset_direct Σ (CTResultSep keys inner) e). set_solver. }
+        2: { eapply open_env_fresh_for_lvars_mono; [|exact Hfresh]. set_solver. }
+        2: exact Hinj.
+        rewrite relevant_env_result_domain_open_lift by assumption.
+        rewrite open_cty_env_indexed by assumption.
+        rewrite formula_open_env_star, !formula_open_env_bound_columns.
+        2: apply open_env_lift_fresh_for_bound0_singleton.
+        2: { rewrite <- open_env_shift_from_zero. now apply open_env_shift_from_fresh_for_lvars. }
+        rewrite <- open_env_shift_from_zero, lvars_open_env_shift_from.
+        assert (Hb : lvars_open_env (open_env_shift_from 0 η) {[LVBound 0]} = {[LVBound 0]}).
+        { unfold lvars_open_env. rewrite set_map_singleton_L, logic_var_open_env_shift0_bound0.
+          reflexivity. }
+        rewrite Hb.
+        reflexivity.
 Qed.
 
 Lemma formula_open_ty_denote_gas_singleton
@@ -1246,7 +1291,7 @@ Proof.
     unfold relevant_env, lty_env_restrict_lvars.
     erewrite storeA_restrict_eq_mono by (exact Hsub || exact Heq).
     reflexivity.
-  - destruct τ as [b φ|b φ|τ1 τ2|τ1 τ2|τ1 τ2|τx τr|τx τr|τ1];
+  - destruct τ as [b φ|b φ|τ1 τ2|τ1 τ2|τ1 τ2|τx τr|τx τr|τ1|op keys inner];
       cbn [ty_denote_gas].
     + unfold relevant_env, lty_env_restrict_lvars.
       erewrite storeA_restrict_eq_mono by (exact Hsub || exact Heq).
@@ -1292,6 +1337,11 @@ Proof.
     + unfold relevant_env, lty_env_restrict_lvars.
       erewrite storeA_restrict_eq_mono by (exact Hsub || exact Heq).
       reflexivity.
+    + destruct op; cbn [ty_denote_gas]; rewrite (IH Σ1 Σ2 inner e X).
+      all: try exact Heq.
+      all: try solve [cbn [context_ty_lvars context_ty_lvars_at] in Hsub |- *; set_solver].
+      all: unfold relevant_env, lty_env_restrict_lvars;
+        erewrite storeA_restrict_eq_mono by (exact Hsub || exact Heq); reflexivity.
 Qed.
 
 Lemma res_models_ty_denote_gas_env_agree_on
@@ -1550,7 +1600,7 @@ Proof.
     end;
       try solve [specialize (Hrel_sub v Hcase); better_set_solver
         | better_set_solver].
-	  - destruct τ as [b φ|b φ|τ1 τ2|τ1 τ2|τ1 τ2|τx τr|τx τr|τ1];
+	  - destruct τ as [b φ|b φ|τ1 τ2|τ1 τ2|τ1 τ2|τx τr|τx τr|τ1|op keys inner];
 	      cbn [ty_denote_gas formula_lvars_at
 	        shift_from shift_tm_inst shift_value_inst shift_cty_inst shift_lvars_inst].
     + normalize_denot_formula_lvars.
@@ -1783,6 +1833,12 @@ Proof.
       set_unfold in Hv.
       set_unfold.
       solve_lvars_element v.
+    + pose proof (IH d Σ inner e) as Hinner.
+      pose proof (lvars_at_depth_relevant_env_subset_relevant d Σ (CTIndexed op keys inner) e) as Hrel.
+      destruct op; cbn [formula_lvars_at result_separation_formula] in *;
+        normalize_denot_formula_lvars;
+        rewrite ?qual_vars_top_on, ?lvars_at_depth_shift_under, ?lvars_at_depth_singleton_bound0_succ by lia;
+        cbn [context_ty_lvars_at] in Hrel; set_solver.
 Qed.
 
 Lemma ty_denote_gas_fv_subset gas Σ τ e :
