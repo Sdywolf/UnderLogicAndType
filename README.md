@@ -8,6 +8,8 @@ Fundamental theorem and denotational soundness theorem were fully proved for
 the then-current core system.  The current `main` branch extends that line of
 work and remains fully checked.
 
+The security checker accepts open CoreLang programs and native NI/GNI targets in total and completed-execution modes. [Checker guide](notes/security-checker.md) · [22-benchmark evaluation](notes/security-checker-evaluation.md)
+
 ## Status
 
 - Primitive operations are supplied by an explicit context `Φ : primop_ctx`.
