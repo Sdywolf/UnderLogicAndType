@@ -172,8 +172,8 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 16 (H1, H3, H4, H5, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, G7, N1, N2, N4) |
-| Negative programs with validated counterexamples | 5 | 4 (G2, G5, H7, N3) |
+| Positive NI/GNI programs | 17 | 17 (H1, H3, H4, H5, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, G7, N1, N2, N4, N5) |
+| Negative programs with validated counterexamples | 5 | 5 (G2, G5, H7, N3, N6) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
 `check_security_type CompletedExecutions environment program target`.
@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining two full targets have no direct checker verdict.
+correspondence.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -668,3 +668,35 @@ All four verdict tactics took less than 0.001 s. The XOR computation,
 draw contract, relational induction, computed verdict, source and heap
 correspondences are closed under the global context. The world-level
 fiber typing theorem inherits proof irrelevance.
+
+### N5 and N6 ordered reviewer notifications
+
+Both clients assemble private reviewer IDs and complete public records
+at runtime, perform stable insertion sort, and return the entire list of
+public payloads. A payload stores its signed paper ID and the ordered
+list of natural author IDs. The public comparator first compares paper
+IDs and breaks ties lexicographically on the author list. N5 lifts that
+comparator through the public projection. N6 compares signed reviewer
+IDs first and uses the public comparator on ties. Every cons and every
+comparison is an ordinary CoreLang computation.
+
+`StableListSort.sort_run` accounts for insertion into the sorted tail,
+including ties and duplicate elements. `notify_projection` proves that
+projecting before or after sorting by a projected comparator gives the
+same ordered list. The positive target-directed rule uses this property
+for any certified payload comparator. The negative rule accepts two
+proposed input rows, checks membership and public agreement, and replays
+both outputs using the proved operational semantics. Swapping identifiers
+0 and 1 while keeping public records (0,[]) and (1,[]) in their original
+order makes N6 notify them in the opposite order. Repeating the same
+input twice produces Unknown. `ReviewerNotifications.public_observations`
+and `private_observations` give both source correspondences for arbitrary
+lists. `all_notifications` proves injectivity of the full observation.
+
+In one Rocq 9.1.1 run, elaboration and verdict reduction took 0.033 and
+0.003 s for N5 and 0.061 and 0.005 s for N6. Total mode returned Unknown
+for N5 and Refuted for N6. The sorting semantics, projection, verdict
+equalities, both source correspondences and observation injectivity are
+closed under the global context. The world-level positive rule inherits
+proof irrelevance. Construction of an admissible negative world also
+uses the repository's functional and propositional extensionality.

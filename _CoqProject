@@ -222,3 +222,7 @@ CoreLang/theories/PackedList.v
 CoreLang/theories/ListEmission.v
 ContextTyping/theories/ListSeparation.v
 ContextTyping/examples/MaskedTraversal.v
+CoreLang/theories/PackedComparisons.v
+CoreLang/theories/StableListSort.v
+ContextTyping/theories/SortChecking.v
+ContextTyping/examples/ReviewerNotifications.v
