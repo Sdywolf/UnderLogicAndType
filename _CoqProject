@@ -203,3 +203,5 @@ ContextTyping/examples/ServiceEffects.v
 ContextTyping/examples/DependentCell.v
 ContextTyping/examples/PrivilegedReport.v
 ContextTyping/examples/SynthesisBenchmarks.v
+ContextTyping/examples/CallbackSelection.v
+ContextTyping/examples/OverwriteFrame.v

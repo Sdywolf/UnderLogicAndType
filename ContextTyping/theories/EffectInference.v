@@ -11,23 +11,32 @@ Inductive effect_type :=
 | SecretNat
 | EffectData (erasure : ty) (predicate : positive)
 | EffectArrow (argument result : effect_type)
-| SameUnit.
+| SameUnit
+| PreservingArrow (state : ty) (invariant : positive)
+| ExactNat (n : nat).
 #[global] Instance effect_type_eq_dec : EqDecision effect_type.
 Proof. solve_decision. Defined.
 Fixpoint erase_effect A :=
   match A with
-  | PublicNat | SecretNat => TBase TNat | SameUnit => TBase TUnit
+  | PublicNat | SecretNat | ExactNat _ => TBase TNat | SameUnit => TBase TUnit
+  | PreservingArrow T _ => TArrow T T
   | EffectData T _ => T | EffectArrow a b => TArrow (erase_effect a) (erase_effect b)
   end.
 
 Definition effect_model := positive -> value -> value -> Prop.
 Definition closed_argument v := fv_value v = ∅ /\ lc_value v.
+Definition preserves_left (P : value -> value -> Prop) f :=
+  forall x y u, P x y -> steps (tapp f x) (tret u) -> P u y.
+Definition preserves_right (P : value -> value -> Prop) g :=
+  forall x y v, P x y -> steps (tapp g y) (tret v) -> P x v.
 Fixpoint related_value (M : effect_model) T a b : Prop :=
   closed_argument a /\ closed_argument b /\
   match T with
   | PublicNat => exists n, a = vnat n /\ b = vnat n
+  | ExactNat n => a = vnat n /\ b = vnat n
   | SameUnit => a = vconst cunit /\ b = vconst cunit
   | SecretNat => (exists n, a = vnat n) /\ (exists n, b = vnat n)
+  | PreservingArrow _ i => preserves_left (M i) a /\ preserves_right (M i) b
   | EffectData _ i => M i a b
   | EffectArrow A B => forall x y, related_value M A x y -> forall u v,
       steps (tapp a x) (tret u) -> steps (tapp b y) (tret v) -> related_value M B u v
@@ -35,17 +44,50 @@ Fixpoint related_value (M : effect_model) T a b : Prop :=
 Lemma related_closed M T a b : related_value M T a b -> closed_argument a /\ closed_argument b.
 Proof. destruct T; intros [? [? _]]; auto. Qed.
 
+Lemma returned_closed f a v : closed_argument f -> closed_argument a ->
+  steps (tapp f a) (tret v) -> closed_argument v.
+Proof.
+  intros [F Lf] [A La] R. split.
+  - pose proof (steps_fv_subset _ _ R) as H. change (fv_value v ⊆ fv_value f ∪ fv_value a) in H. set_solver.
+  - apply lc_ret_iff_value, (steps_regular2 _ _ R).
+Qed.
+
 Definition effect_inputs (M : effect_model) (G : gmap atom effect_type) (s t : env) :=
   forall x T, G !! x = Some T -> exists a b,
     s !! x = Some a /\ t !! x = Some b /\ related_value M T a b.
 
 Definition variable_effect (G : gmap atom effect_type) a :=
-  match a with vfvar x => G !! x | vconst cunit => Some SameUnit | _ => None end.
+  match a with vfvar x => G !! x | vconst (cnat n) => Some (ExactNat n) | vconst cunit => Some SameUnit | _ => None end.
 Definition infer_call G f a :=
   match variable_effect G f, variable_effect G a with
   | Some (EffectArrow A B), Some C => if decide (A = C) then Some B else None
+  | Some (PreservingArrow T i), Some C =>
+      if decide (EffectData T i = C) then Some C else None
   | _, _ => None
   end.
+
+(** These contracts factor into separate left and right obligations.
+    A secret guard may select different implementations in the two runs. *)
+Definition independent_contract T :=
+  match T with PreservingArrow _ _ | ExactNat _ | SecretNat | SameUnit => true | _ => false end.
+Lemma independent_cross M T a b c d :
+  independent_contract T = true -> related_value M T a b -> related_value M T c d ->
+  related_value M T a d.
+Proof. destruct T; try discriminate; cbn; tauto. Qed.
+
+Definition infer_selection G yes no :=
+  match yes,no with
+  | tret a,tret b => match variable_effect G a,variable_effect G b with
+    | Some A,Some B => if decide (A = B) then if independent_contract A then Some A else None else None
+    | _,_ => None end
+  | _,_ => None end.
+
+Lemma selection_value guard a b w : steps (tmatch guard (tret a) (tret b)) (tret w) ->
+  w = a \/ w = b.
+Proof.
+  intro R. destruct (steps_inv _ _ R) as [[E _]|[e [edge rest]]]; [discriminate|].
+  inversion edge; subst. inversion H; subst; apply value_steps_self in rest; injection rest; auto.
+Qed.
 
 Fixpoint infer_effect fuel (G : gmap atom effect_type) e :=
   match fuel with
@@ -54,6 +96,7 @@ Fixpoint infer_effect fuel (G : gmap atom effect_type) e :=
     | tret v => variable_effect G v
     | tapp f a => infer_call G f a
     | tmatch (vconst (cbool b)) yes no => infer_effect n G (if b then yes else no)
+    | tmatch (vfvar _) yes no => infer_selection G yes no
     | tlete rhs body =>
         match infer_effect n G rhs with
         | None => None
@@ -69,9 +112,10 @@ Local Lemma variable_effect_sound M G s t a T :
 Proof.
   intros Cs Ct inputs. destruct a as [c|x|i|A b|A f]; try discriminate.
   - destruct c; try discriminate. intro E. injection E as <-.
-    rewrite (msubst_fresh s (vconst cunit)), (msubst_fresh t (vconst cunit))
-      by (cbn [stale fv_value]; set_solver).
-    repeat split; try reflexivity; constructor.
+    all: try (intro H; injection H as <-).
+    all: repeat match goal with |- context [msubst ?σ (vconst ?c)] =>
+      rewrite (msubst_fresh σ (vconst c)) by (change (dom σ ∩ ∅ = ∅); set_solver) end;
+      repeat split; try reflexivity; constructor.
   - intro E. destruct (inputs x T E) as [l [r [L [R rel]]]].
   rewrite (msubst_fvar_lookup_closed s x l Cs L), (msubst_fvar_lookup_closed t x r Ct R). exact rel.
 Qed.
@@ -115,12 +159,25 @@ Proof.
     + now apply map_Forall_insert_2.
     + exact (effect_inputs_insert M G s t x A a b rows R).
   - unfold infer_call in E.
-    destruct (variable_effect G f) as [[| |Y i|A B|]|] eqn:F; try discriminate.
-    destruct (variable_effect G a) as [C|] eqn:Ha; [|discriminate].
-    destruct decide as [<-|]; [|discriminate]. injection E as <-.
-    destruct (variable_effect_sound M G s t f (EffectArrow A B) Cs Ct rows F) as [_ [_ call]].
-    rewrite msubst_tapp in Ru,Rv. eapply call; [exact (variable_effect_sound M G s t a A Cs Ct rows Ha)|exact Ru|exact Rv].
-  - destruct b as [c| | | | ]; try discriminate. destruct c as [|flag| ]; try discriminate.
+    destruct (variable_effect G f) as [[| |Y i|A B| |Y i|k]|] eqn:F; try discriminate;
+      destruct (variable_effect G a) as [C|] eqn:Ha; try discriminate;
+      destruct decide as [<-|]; try discriminate; injection E as <-.
+    + destruct (variable_effect_sound M G s t f (EffectArrow A B) Cs Ct rows F) as [_ [_ call]].
+      rewrite msubst_tapp in Ru,Rv. eapply call; [exact (variable_effect_sound M G s t a A Cs Ct rows Ha)|exact Ru|exact Rv].
+    + destruct (variable_effect_sound M G s t f (PreservingArrow Y i) Cs Ct rows F) as [Cf [Cg [Pl Pr]]].
+      destruct (variable_effect_sound M G s t a (EffectData Y i) Cs Ct rows Ha) as [Ca [Cb P]].
+      rewrite msubst_tapp in Ru,Rv. split; [exact (returned_closed _ _ _ Cf Ca Ru)|].
+      split; [exact (returned_closed _ _ _ Cg Cb Rv)|]. eapply Pr; [eapply Pl; eassumption|exact Rv].
+  - destruct b as [c|guard| | | ]; try discriminate.
+    2: { destruct p as [a| | | | ], q as [b| | | | ]; try discriminate.
+      unfold infer_selection in E. destruct (variable_effect G a) as [A|] eqn:Ha; try discriminate.
+      destruct (variable_effect G b) as [B|] eqn:Hb; try discriminate. destruct decide as [<-|]; try discriminate.
+      destruct (independent_contract A) eqn:I; try discriminate. injection E as <-.
+      pose proof (variable_effect_sound M G s t a A Cs Ct rows Ha) as P.
+      pose proof (variable_effect_sound M G s t b A Cs Ct rows Hb) as Q.
+      rewrite msubst_tmatch, !msubst_ret in Ru,Rv. apply selection_value in Ru,Rv.
+      destruct Ru as [->| ->], Rv as [->| ->]; eauto using independent_cross. }
+    destruct c as [|flag| ]; try discriminate.
     rewrite msubst_tmatch, (msubst_fresh s (vconst (cbool flag))) in Ru by (change (dom s ∩ ∅ = ∅); set_solver).
     rewrite msubst_tmatch, (msubst_fresh t (vconst (cbool flag))) in Rv by (change (dom t ∩ ∅ = ∅); set_solver).
     apply lc_match_iff_parts in L as [_ [Lp Lq]]. destruct flag.
@@ -138,14 +195,6 @@ Proof.
     rewrite open_rec_lc_value by exact L. auto.
   - exact R.
   - cbn [open_tm open_value]. now rewrite open_rec_lc_value by exact L.
-Qed.
-
-Lemma returned_closed f a v : closed_argument f -> closed_argument a ->
-  steps (tapp f a) (tret v) -> closed_argument v.
-Proof.
-  intros [F Lf] [A La] R. split.
-  - pose proof (steps_fv_subset _ _ R) as H. change (fv_value v ⊆ fv_value f ∪ fv_value a) in H. set_solver.
-  - apply lc_ret_iff_value, (steps_regular2 _ _ R).
 Qed.
 
 (** Introduce the curried relational arrow from the existing state/effect

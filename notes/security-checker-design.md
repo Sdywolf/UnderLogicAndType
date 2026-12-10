@@ -172,7 +172,7 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 9 (H3, H4 and H8 conditional; G1, G3, G4, G6, N1, N4) |
+| Positive NI/GNI programs | 17 | 11 (H3, H4, H6, H8 and H9 conditional; G1, G3, G4, G6, N1, N4) |
 | Negative programs with validated counterexamples | 5 | 4 (G2, G5, H7, N3) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining nine full targets have no direct checker verdict.
+correspondence. The remaining seven full targets have no direct checker verdict.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -478,3 +478,38 @@ In Rocq 9.1.1 the completed checking tactic took 0.002 s for H4 and
 Neither example called an external solver. The generic inference proof,
 both completed verdicts, and the checked heap and report correspondence
 theorems are closed under the global context.
+
+### Choosing between callbacks and overwriting a captured cell
+
+For H9, each callback separately preserves the public projection of its
+input state. At any binary relation P, the preserving-function annotation
+gives two unary obligations. A left call from x to u takes P(x,y) to P(u,y).
+A right call from y to v takes P(x,y) to P(x,v). Applying these facts in
+sequence gives P(u,v), even when a secret conditional selects different
+closures. The descriptor is an annotation on ordinary function values.
+The rule for a secret conditional returning values checks that their
+contracts agree and factor into independent left and right obligations.
+An ordinary relational arrow fails this test. Two different constant
+callbacks can each respect public equality while returning distinct constants.
+
+The symbolic client in `CallbackSelection.program` selects the function,
+then applies the actual selected closure to the state. Its target uses the
+initial public state as its Dot support. `source_observation` covers both
+directions for the full public pair (final public state, unit).
+`callback_binding` derives both unary obligations from each original
+frame condition. Removing the frame annotations gives Unknown.
+
+For H6, `OverwriteFrame.program` allocates the secret cell, overwrites it
+with the signed value 1, and calls the abstract effect on the new state.
+The singleton annotation for literals lets the callback specify its frame
+just at the input it receives. The inferred result also has that singleton
+annotation. The target is persistent public agreement with empty Dot
+support. Omitting the write makes the input contract unprovable.
+`heap_observations` relates the checked state updates to both writes on
+one arbitrary fresh address in the original heap.
+
+H6 and H9 each took 0.001 s for the completed verdict in Rocq 9.1.1.
+Both total-mode checks returned Unknown in less than 0.001 s at the
+displayed precision. No external solver was called. The inference,
+cross-selection, source correspondence and completed verdicts audited
+for these two cases are closed under the global context.
