@@ -90,3 +90,34 @@ For every implementation task that modifies repository files:
 A successful commit or push alone does not constitute successful task delivery.
 
 If PR creation fails, inspect the error, check whether the PR already exists, and retry when appropriate. If the failure persists, report the task as publication-blocked rather than completed.
+
+## Code Review Rules
+
+The purpose of code review is to identify correctness defects, semantic inconsistencies, and regressions. Do not produce a general implementation tutorial.
+
+### Semantic Correctness
+
+- Flag inconsistencies between mathematical definitions, denotational semantics, typing rules, and their Rocq implementations.
+- Flag incorrect quantifier scopes, variable binding, substitution, support conditions, and resource dependencies.
+- Flag inference rules that violate soundness or lack essential semantic preconditions.
+- Flag changes that silently alter the interpretation of existing constructs.
+
+### Formal Verification
+
+- Flag unjustified additions of `Admitted`, `Axiom`, or other trusted assumptions that weaken existing guarantees.
+- Flag regressions in established theorems and proof obligations.
+- Distinguish actual correctness defects from conjectures and unverified concerns.
+
+### Design Constraints
+
+- Flag unnecessary primitive constructs when an equivalent encoding using existing constructs is established.
+- Flag implementations that violate explicit design decisions or acceptance criteria in the associated issue.
+
+### Review Output
+
+- Prioritize actionable correctness issues introduced by the changes under review.
+- Provide precise file and line references.
+- Explain why the identified behavior is incorrect.
+- Provide a counterexample or concrete proof obligation where applicable.
+- Distinguish verified findings from unverified concerns; do not claim that compilation or tests were run unless they actually were.
+- Do not modify code, push commits, or create additional pull requests during review. The Mandatory Pull Request Delivery policy applies to implementation tasks, not review-only tasks.
