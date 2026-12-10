@@ -154,10 +154,12 @@ ContextTyping/theories/CallbackExecution.v
 ContextTyping/theories/RelationalEffects.v
 ContextTyping/theories/ContextLookup.v
 ContextTyping/theories/ContextSynthesis.v
+ContextTyping/theories/BranchCoverage.v
 ContextTyping/theories/UniformReturns.v
 ContextTyping/theories/DotTyping.v
 ContextTyping/theories/ResultSeparationTyping.v
 ContextTyping/theories/ProgramInference.v
+ContextTyping/theories/CompletedChecking.v
 ContextTyping/theories/SynthesisObservations.v
 
 -R ContextTyping/examples ContextTypingExamples
@@ -168,6 +170,7 @@ ContextTyping/examples/FirstOrderNI.v
 ContextTyping/examples/SharedClosure.v
 ContextTyping/examples/SeparationModes.v
 ContextTyping/examples/NativeGenerators.v
+ContextTyping/examples/P4GNI.v
 ContextTyping/examples/NativeCallbacks.v
 ContextTyping/examples/DependentApplication.v
 ContextTyping/examples/ServiceTyping.v

@@ -150,7 +150,7 @@ while read -r flag path name; do
   if [[ "$flag" == -R ]]; then loadpath+=(-R "$path" "$name"); fi
 done < _CoqProject
 rocq check -silent "${loadpath[@]}" ContextTyping.Soundness \
-  ContextTypingExamples.DependentApplication ContextTypingExamples.SeparationModes \
+  ContextTypingExamples.P4GNI ContextTypingExamples.DependentApplication ContextTypingExamples.SeparationModes \
   ContextTypingExamples.H8StatePassing Denotation.ResultSeparation \
   Denotation.ProjectedResultProduct Denotation.IndexedTypeEquivalence \
   Denotation.UniformResultSeparation Denotation.ResultSeparationTransport \
@@ -172,12 +172,28 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 0 |
+| Positive NI/GNI programs | 17 | 1 (G6) |
 | Negative programs with validated counterexamples | 5 | 0 |
 
-All 22 full-target invocations are outstanding. There are no per-benchmark
-timings, solver invocations or reconstruction rates to report. Rebuilding
-the existing benchmark theorems measures a different operation.
+For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
+`check_security_type CompletedExecutions environment program target`.
+The context binds a symbolic signed integer using the existing sign and
+magnitude accessor representation. Its target is native Result Separation
+of the natural observation from the secret input. The code performs the
+signed comparison at runtime, then chooses 1 or 2 in one order or the
+other. `BranchCoverage.infer_coverage` synthesizes the common range from
+the code, checking both inclusions for the two arms. Let prefixes retain
+their original evaluation. The proof requires a completed execution to
+obtain a matching witness. There are no solver calls or supplied benchmark
+invariants. `P4GNI.program_derivation` reconstructs the typing evidence.
+`open_input_observations`, `signed_inputs_cover` and
+`each_encoded_input_completes` establish observation correspondence and
+inhabitation for every signed input. The source equivalence is checked
+separately from type inference. The total checker returns Unknown for
+this program. In one Rocq 9.1.1 `-time` run, elaborating, proving and
+closing the completed status test took 0.046 s in total. The corresponding
+total-mode status test took 0.004 s to the displayed precision.
+The remaining 21 full targets have no direct checker verdict.
 
 The native Dot proof now transports store-substituted inner denotations
 through nondeterministic lets. The checker instantiates dependent Dot
@@ -196,7 +212,14 @@ product characterization of the relational conjunct of the native type.
 `IndependentResults.arbitrary_natural` checks an infinite output
 capability for a closed generator in a context with a symbolic secret.
 
-The termination-insensitive relation lacks a complete executable
-typing judgment. Higher-order effect annotations, constructive GNI
+The executable completed-execution judgment currently covers separation
+of a natural Over result. A successful check carries no general claim of
+inhabitation. In particular, the divergence regression is verified in
+completed mode and Unknown in total mode. The modal entry point currently
+returns Verified or Unknown and has no counterexample-producing path. Higher-order effect annotations, constructive GNI
 witness search, proof reconstruction for quantified verification
 conditions, and checker-produced negative benchmark evidence remain open.
+
+For G6, both `Print Assumptions P4GNI.program_derivation` and
+`Print Assumptions P4GNI.open_input_observations` report that the
+proof is closed under the global context.

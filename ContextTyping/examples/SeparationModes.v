@@ -1,5 +1,6 @@
+From ContextTypeLanguage Require Import Syntax.
 From ContextAlgebra Require Import ResultSeparation.
-From ContextTyping Require Import ObservationContexts.
+From ContextTyping Require Import ObservationContexts CompletedChecking ContextSynthesis.
 From Stdlib Require Import Bool.
 
 (** The true input diverges. The false input can complete with either
@@ -57,4 +58,13 @@ Proof.
     congruence.
 Qed.
 
+(** The total guard rejects divergence. The completed mode can certify
+    separation without deriving an Under guarantee or an execution witness. *)
+Definition divergent_target := CTResultSep ∅ (CTOver TNat qual_top).
+Example no_completed_observations :
+  check_security_type CompletedExecutions CtxEmpty ObservationTyping.bottom divergent_target = Verified.
+Proof. reflexivity. Qed.
+Example no_total_certificate :
+  check_security_type TotalCorrectness CtxEmpty ObservationTyping.bottom divergent_target = Unknown.
+Proof. reflexivity. Qed.
 End SeparationModes.

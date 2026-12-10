@@ -106,3 +106,13 @@ Example wrong_range : check_context_type environment generator
     (CTResultSep {[LVFree 1%positive]} (range_type (listed (0 :: nil)))) = false.
 Proof. reflexivity. Qed.
 End IndependentResults.
+
+Module CoveredCallbackClient.
+Definition generator := tprim op_natGen (vconst cunit).
+Definition program := tlete (tapp (vfvar 1%positive) (vfvar 2%positive)) generator.
+Definition target := CTResultSep {[LVFree 2%positive]} (range_type every_nat).
+
+Example open_total_check :
+  check_context_type UniformClient.environment program target = true.
+Proof. reflexivity. Qed.
+End CoveredCallbackClient.
