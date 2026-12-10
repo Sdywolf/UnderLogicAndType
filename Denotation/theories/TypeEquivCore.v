@@ -162,6 +162,8 @@ Proof.
 		      (tret (vbvar 0))
 		      ltac:(rewrite cty_shift_preserves_depth; lia)).
 	    reflexivity.
+    - destruct op; cbn [ty_denote_gas];
+        rewrite (IH gas' ltac:(lia) τ0 Σ0 e0 ltac:(lia)); reflexivity.
   }
   intros Hgas. apply Hsat. exact Hgas.
 Qed.
