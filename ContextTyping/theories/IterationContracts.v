@@ -145,14 +145,44 @@ Proof.
   - now apply map_Forall_insert_2.
   - exact (effect_inputs_insert _ _ _ _ _ _ _ _ rows rel).
 Qed.
-Definition check_iteration_let (fuel : nat) (C : effect_context) X A seed body count rest :
-    SecurityAnswer CompletedExecutions C (tlete (tapp (iterate A seed (vlam A body)) count) rest)
+(** An abstract step must preserve the same accumulator relation on
+    every call, including calls after a different private-state update. *)
+Lemma iteration_by_contract G T A seed f count :
+  accepts_value G seed T = true -> accepts_value G count PublicNat = true ->
+  accepts_value G f (EffectArrow T T) = true ->
+  effect_derivation G (tapp (iterate A seed f) count) T.
+Proof.
+  intros seed_ok count_ok step_ok _ M s t Ds Dt Cs Ct Ls Lt rows u v Ru Rv.
+  pose proof (accepts_value_sound M G s t _ _ Cs Ct rows seed_ok) as seeds.
+  destruct (related_closed _ _ _ _ seeds) as [[_ La] [_ Lb]].
+  destruct (accepts_value_sound M G s t _ _ Cs Ct rows count_ok) as [_ [_ [n [L R]]]].
+  destruct (accepts_value_sound M G s t _ _ Cs Ct rows step_ok) as [[_ Lf] [[_ Lg] preserve]].
+  rewrite msubst_tapp, instantiate_iteration, L in Ru.
+  rewrite msubst_tapp, instantiate_iteration, R in Rv.
+  apply iterate_completions in Ru,Rv; try assumption.
+  eapply iterates_relational; [exact seeds| |exact Ru|exact Rv].
+  intros x y a b related. exact (preserve x y related a b).
+Qed.
+
+Definition derive_step (fuel : nat) G T A seed f count :
+    option (effect_derivation G (tapp (iterate A seed f) count) T).
+Proof.
+  destruct (decide (accepts_value G f (EffectArrow T T) = true)) as [step_ok|].
+  - destruct (decide (accepts_value G seed T = true)) as [seed_ok|]; [|exact None].
+    destruct (decide (accepts_value G count PublicNat = true)) as [count_ok|]; [|exact None].
+    exact (Some (iteration_by_contract _ _ _ _ _ _ seed_ok count_ok step_ok)).
+  - destruct f as [| | |B body|]; [exact None|exact None|exact None| |exact None].
+    destruct (decide (B = A)) as [->|]; [exact (derive_iteration fuel G T A seed body count)|exact None].
+Defined.
+
+Definition check_iteration_let (fuel : nat) (C : effect_context) X A seed f count rest :
+    SecurityAnswer CompletedExecutions C (tlete (tapp (iterate A seed f) count) rest)
       (CTDot X (CTPersist (CTOver TNat qual_top))).
 Proof.
   apply (check_derived_effect fuel).
   set (G := relational_bindings C). set (T := observed_contract C).
   destruct (variable_effect G seed) as [I|]; [|exact None].
-  destruct (derive_iteration fuel G I A seed body count) as [loop|]; [|exact None].
+  destruct (derive_step fuel G I A seed f count) as [loop|]; [|exact None].
   set (x := fresh_for (dom G ∪ fv_tm rest)).
   destruct (decide (infer_effect fuel (<[x:=I]>G) (open_tm 0 (vfvar x) rest) = Some T)) as [H|]; [|exact None].
   apply Some. eapply (compose_let _ _ _ _ _ x); [apply fresh_for_not_in|exact loop|exact (infer_effect_sound _ _ _ _ H)].
@@ -161,7 +191,7 @@ Defined.
   (lazymatch type of C with effect_context => lazymatch eval hnf in T with CTDot ?X _ =>
     lazymatch eval hnf in e with tlete ?lhs ?rest =>
       lazymatch eval hnf in lhs with tapp (iterate ?A ?seed ?f) ?count =>
-        lazymatch eval hnf in f with vlam _ ?body => exact (check_iteration_let 128 C X A seed body count rest) end
+        exact (check_iteration_let 128 C X A seed f count rest)
       end end end end) : typeclass_instances.
 
 Lemma iterates_cons f seed n y :

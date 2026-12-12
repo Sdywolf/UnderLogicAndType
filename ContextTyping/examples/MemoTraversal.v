@@ -49,12 +49,12 @@ Definition encoded_cache n k a (s : S) tail := cache n k a (encode_nat s) tail.
 Definition encoded_response a (s : S) := reply a (encode_nat s).
 Definition state_pair a b := exists s t : S, a = vnat (encode_nat s) /\ b = vnat (encode_nat t).
 Definition answer_pair a b := exists z s t, a = encoded_response z s /\ b = encoded_response z t.
-Definition cache_pair a b := exists n k z s t l r, a = encoded_cache n k z s l /\ b = encoded_cache n k z t r /\ same_history l r.
-Definition model : effect_model := fun i => match i with xH => cache_pair | xO xH => answer_pair | _ => state_pair end.
+Definition history_pair a b := exists n k z s t l r, a = encoded_cache n k z s l /\ b = encoded_cache n k z t r /\ same_history l r.
+Definition model : effect_model := fun i => match i with xH => history_pair | xO xH => answer_pair | _ => state_pair end.
 Definition annotated := public_nat_context environment declarations model.
-Example cache_checked : check_security_type CompletedExecutions annotated program target = Verified.
+Example component_checked : check_security_type CompletedExecutions annotated program target = Verified.
 Proof. reflexivity. Qed.
-Example total_result : check_security_type TotalCorrectness annotated program target = Unknown.
+Example component_total : check_security_type TotalCorrectness annotated program target = Unknown.
 Proof. reflexivity. Qed.
 Definition unframed := public_nat_context environment
   (<[5%positive := EffectArrow PublicNat (EffectArrow state (EffectData cache_ty 4%positive))]> declarations) model.
@@ -345,5 +345,114 @@ Proof.
   induction ys as [|a ys IH] in zs,len,E |- *; destruct zs as [|b zs]; try reflexivity; try discriminate.
   injection E as Eq Es. apply (inj encode_nat) in Eq. subst b. f_equal. apply IH; [now injection len|exact Es].
 Qed.
+
+(** The component-wise proof above checks public data flow through the
+    whole expression. At the iterator boundary we also check the graph
+    relating the key and answer of each actual cache update. *)
+Variable g : Z -> Z.
+Definition entry_ok (n : nat) (key saved : Z) (l r : list nat) :=
+  match n with
+  | 0 => key = 0%Z /\ saved = 0%Z /\ l = [] /\ r = []
+  | Datatypes.S _ => saved = g key
+  end.
+Definition cache_pair a b :=
+  exists n key saved s t l r,
+    a = encoded_cache n (encode_nat key) (encode_nat saved) s l /\
+    b = encoded_cache n (encode_nat key) (encode_nat saved) t r /\
+    same_history l r /\ entry_ok n key saved l r.
+Definition invariant_model : effect_model := fun _ => cache_pair.
+Definition loop_env := CtxComma (CtxBind 1%positive (CTArrow array array))
+  (CtxComma (CtxBind 9%positive array) (CtxComma (CtxBind 10%positive num)
+  (CtxComma (CtxBind 11%positive (CTArrow array num)) (CtxBind 12%positive num)))).
+Definition loop_types : gmap atom effect_type :=
+  <[1%positive := EffectArrow acc acc]> (<[9%positive := acc]> (<[10%positive := PublicNat]>
+  (<[11%positive := EffectArrow acc PublicNat]> {[12%positive := PublicNat]}))).
+Definition checked_cache := public_nat_context loop_env loop_types invariant_model.
+Definition loop_program := tlete
+  (tapp (iterate cache_ty (vfvar 9%positive) (vfvar 1%positive)) (vfvar 10%positive))
+  (tapp (vfvar 11%positive) (vbvar 0)).
+Example cache_checked : check_security_type CompletedExecutions checked_cache loop_program target = Verified.
+Proof. reflexivity. Qed.
+Example total_result : check_security_type TotalCorrectness checked_cache loop_program target = Unknown.
+Proof. reflexivity. Qed.
+Example unpreserved_step : check_security_type CompletedExecutions
+  (public_nat_context loop_env (<[1%positive := EffectArrow acc answer]> loop_types) invariant_model)
+  loop_program target = Unknown.
+Proof. reflexivity. Qed.
+
+Lemma update_closed qs cb : closed_argument cb -> closed_argument (update qs cb).
+Proof.
+  intros [F L]. split; [|apply reader_scoped,step_scope,L].
+  unfold update,step,cache_step,reader.
+  cbn [code app2 fv_value fv_tm at_slot deeper]. rewrite F, list_reader_closed. reflexivity.
+Qed.
+Lemma answer_graph n key saved s q a t l r :
+  (forall q s a t, image (source q s) (a,t) -> a = g q) ->
+  entry_ok n key saved l r -> image (started n q key saved s) (a,t) -> a = g q.
+Proof.
+  intros graph valid. unfold started. destruct n as [|n]; cbn [Nat.eqb].
+  - apply graph.
+  - destruct (Z.eqb_spec q key) as [->|different]; [|apply graph].
+    change ((saved,s) = (a,t) -> a = g key). intros E; inversion E; subst. exact valid.
+Qed.
+Lemma update_contract cb qs : closed_argument cb -> implements cb ->
+  (forall q s a t, image (source q s) (a,t) -> a = g q) ->
+  related_value invariant_model (EffectArrow acc acc) (update qs cb) (update qs cb).
+Proof.
+  intros C calls graph. split; [now apply update_closed|]. split; [now apply update_closed|].
+  intros u v [_ [_ [n [key [saved [s [t [l [r [-> [-> [hist valid]]]]]]]]]]]] x y U V.
+  apply (step_results cb qs n key saved s l x C calls) in U.
+  apply (step_results cb qs n key saved t r y C calls) in V.
+  destruct U as [a [s' [L ->]]]. destruct V as [b [t' [R ->]]].
+  pose proof (answer_graph _ _ _ _ _ _ _ _ _ graph valid L) as Ea.
+  pose proof (answer_graph _ _ _ _ _ _ _ _ _ graph valid R) as Eb.
+  subst a b. split; [apply encoded_closed|]. split; [apply encoded_closed|].
+  exists (Datatypes.S n), (request n key qs), (g (request n key qs)), s',t',
+    (frame n (encode_nat key) (encode_nat saved) (encode_nat s) l),
+    (frame n (encode_nat key) (encode_nat saved) (encode_nat t) r).
+  repeat split; now constructor.
+Qed.
+
+Definition loop_row cb qs s k : env := <[1%positive := update qs cb]> (<[9%positive := seed s]>
+  (<[10%positive := vnat (Datatypes.S (length qs))]> (<[11%positive := observer (length qs) k]>
+    {[12%positive := vnat (encode_nat (qs,k))]}))).
+Lemma valid_loop_rows cb qs s t k : closed_argument cb -> implements cb ->
+  (forall q s a t, image (source q s) (a,t) -> a = g q) ->
+  effect_inputs invariant_model loop_types (loop_row cb qs s k) (loop_row cb qs t k).
+Proof.
+  intros C calls graph. unfold loop_row,loop_types. repeat apply effect_inputs_insert.
+  - intros x T Hx. rewrite lookup_empty in Hx; discriminate.
+  - apply public_value.
+  - split; [apply field_closed|]. split; [apply field_closed|].
+    intros u v [_ [_ [n [key [saved [a [b [l [r [-> [-> [hist _]]]]]]]]]]]] x y U V.
+    unfold observer in U,V. apply record_field_run in U,V. subst x y.
+    rewrite (projected_cache n _ _ a b l r _ hist ltac:(right;right;eauto)). apply public_value.
+  - apply public_value.
+  - split; [apply encoded_closed|]. split; [apply encoded_closed|].
+    exists 0,0%Z,0%Z,s,t,[],[]. repeat split; constructor.
+  - now apply update_contract.
+Qed.
+Lemma same_loop cb qs s k : closed_argument cb ->
+  msubst (loop_row cb qs s k) loop_program = msubst (row cb qs s k) program.
+Proof.
+  intro C. rewrite source_instantiation by exact C.
+  assert (closed : closed_env (loop_row cb qs s k)).
+  { unfold loop_row,closed_env. repeat apply map_Forall_insert_2;
+      first [exact (proj1 (update_closed qs cb C))|apply list_reader_closed|reflexivity|apply map_Forall_empty]. }
+  unfold loop_program. rewrite msubst_lete, !msubst_tapp, instantiate_iteration.
+  repeat match goal with |- context [msubst ?σ (vfvar ?x)] =>
+    rewrite (msubst_fvar_lookup_closed σ x _ closed eq_refl) end.
+  rewrite (msubst_fresh _ (vbvar 0)) by set_solver.
+  reflexivity.
+Qed.
 End Cache.
+
+Example wrong_cached_answer :
+  let bad := encoded_cache 1 (encode_nat 0%Z) (encode_nat 1%Z) tt (frame 0 0 0 (encode_nat tt) []) in
+  ~ cache_pair (S:=unit) (fun _ => 0%Z) bad bad.
+Proof.
+  cbv zeta. intros [n [key [saved [s [t [l [r [E [_ [_ valid]]]]]]]]]].
+  injection E as En Ek Ea Et. subst n. cbn [entry_ok] in valid. subst saved. discriminate.
+Qed.
+
 End MemoTraversal.

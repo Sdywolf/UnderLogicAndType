@@ -609,7 +609,22 @@ typing proof uses inherited proof irrelevance.
 
 ### H5 modular memoization
 
-`MemoTraversal.cache_checked` checks the open client in completed mode.
+`MemoTraversal.component_checked` checks public data flow through the full
+open client. Its `history_pair` relates equal saved values and histories.
+`cache_checked` additionally checks the open iterator with a step contract
+on `cache_pair`. Stage zero is the uninitialized seed with empty tails and
+zero fields. Every positive stage requires saved = g(key). The generic
+`iteration_by_contract` rule checks the seed and the step's invariant
+type, then uses the same step closure at every iteration.
+
+`update_contract` discharges this contract for the actual update body.
+`answer_graph` uses the callback graph on the seed and on misses. On
+hits it transports the previous graph along key equality. The write
+retains the returned private state and the full history. `valid_loop_rows`
+supplies all the required bindings and `same_loop` proves equality after
+substitution with the original program. `wrong_cached_answer` rejects two
+copies of a stage-one entry holding 1 at key 0 for constant-zero g.
+Changing the step's codomain gives Unknown in `unpreserved_step`.
 It invokes the callback on zero to seed the cache, including for an empty
 request list. Each subsequent iteration compares the requested key with
 the cached key. A hit reuses the saved answer and private state. A miss
