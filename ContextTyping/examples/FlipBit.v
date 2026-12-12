@@ -1,8 +1,10 @@
 From ContextTypeLanguage Require Import Syntax.
-From ContextTyping Require Import CompletedChecking CompletedApplication ObservationTyping.
+From ContextTyping Require Import PreciseCoverage CompletedChecking CompletedApplication ObservationTyping.
 From ContextTypingExamples Require Import FirstOrderNI.
 From CoreLang Require Import IntegerOperations NatIteration Sugar ErasedInference BasicTypingProps.
-From Stdlib Require Import ZArith.
+From ContextQualifier Require Import SupportPadding.
+From Stdlib Require Import ZArith List.
+Import ListNotations.
 
 Module FlipBit.
 Definition number := CTOver TNat qual_top.
@@ -73,5 +75,48 @@ Proof.
       apply choice_runs; destruct Ho as [<- | <-]; cbn; auto.
 Qed.
 Example total_mode_result : check_security_type TotalCorrectness CtxEmpty program target = Unknown.
+Proof. vm_compute. reflexivity. Qed.
+(** Bound column zero denotes the result. The two arguments are one
+    and two positions outside it in both halves of the intersection. *)
+Definition supported_range r := precise_ty TNat
+  (qual_pad {[LVBound 1; LVBound 2]} (output_qual (inferred_range r))).
+Definition precise_target := CTArrow number (CTWand number (supported_range (listed [0;1]))).
+Example precise_checked : check_security_type CompletedExecutions CtxEmpty program precise_target = Verified.
+Proof. vm_compute. reflexivity. Qed.
+Example precise_total : check_security_type TotalCorrectness CtxEmpty program precise_target = Unknown.
+Proof. vm_compute. reflexivity. Qed.
+Example missing_two : check_security_type CompletedExecutions CtxEmpty program
+  (CTArrow number (CTWand number (supported_range (listed [0;1;2])))) = Unknown.
+Proof. vm_compute. reflexivity. Qed.
+(** Each of the next two inputs supplies an output missing at the
+    other input. Their union would pass an unsound pooled check. *)
+Definition split_body l h :=
+  if_term (less_integer l h) (tret (vnat 0)) (tret (vnat 1)).
+Definition split_results := tret (vlam TNat (tret (vlam TNat
+  (split_body (vbvar 0) (vbvar 1))))).
+Lemma split_exact l h :
+  runs_to (split_body (vnat (encode_nat l)) (vnat (encode_nat h)))
+    (vnat (if Z.ltb l h then 0 else 1)).
+Proof.
+  pose proof (if_term_runs _ _ _ _ _ _ (less_integer_run l h)
+    (ret_runs_to _ (LC_const (cnat 0))) (ret_runs_to _ (LC_const (cnat 1)))) as E.
+  destruct (Z.ltb l h); exact E.
+Qed.
+Example pooled_only :
+  runs_to (split_body (vnat (encode_nat 0)) (vnat (encode_nat 1))) (vnat 0) /\
+  runs_to (split_body (vnat (encode_nat 0)) (vnat (encode_nat 0))) (vnat 1).
+Proof. split; [exact (split_exact 0 1)|exact (split_exact 0 0)]. Qed.
+Example pooling_rejected :
+  check_security_type CompletedExecutions CtxEmpty split_results precise_target = Unknown.
+Proof. vm_compute. reflexivity. Qed.
+Example divergent_prefix :
+  check_security_type CompletedExecutions CtxEmpty
+    (tlete ObservationTyping.bottom (choose_results true))
+    (precise_ty TNat (output_qual (inferred_range (listed [0;1])))) = Unknown.
+Proof. vm_compute. reflexivity. Qed.
+Definition explicit_target := CTArrow number (CTWand number (precise_ty TNat
+  (qual_pad {[LVBound 1; LVBound 2]} (output_qual (fun c => c = cnat 0 \/ c = cnat 1))))).
+Example disjunctive_target :
+  check_security_type CompletedExecutions CtxEmpty program explicit_target = Verified.
 Proof. vm_compute. reflexivity. Qed.
 End FlipBit.

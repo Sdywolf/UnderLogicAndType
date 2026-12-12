@@ -175,6 +175,7 @@ ContextTyping/theories/CompletedApplication.v
 ContextTyping/theories/CompletedChecking.v
 ContextTyping/theories/EffectChecking.v
 ContextTyping/theories/IntegerChecking.v
+ContextTyping/theories/PreciseCoverage.v
 ContextTyping/theories/IntegerChoices.v
 ContextTyping/theories/SynthesisObservations.v
 

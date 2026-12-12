@@ -1,7 +1,7 @@
 (** User-facing API. Import this module once to register all supported
     rules. The legacy total-only and status-only entry points remain usable. *)
 From ContextTyping Require Export SymbolicQualifiers ListSeparation SortChecking RegisterChecking
-  IterationContracts IntegerChoices StructuralSubtyping.
+  IterationContracts IntegerChoices StructuralSubtyping PreciseCoverage.
 From ContextTyping Require Import EffectChecking EffectInference CompletedChecking ProgramInference.
 From CoreLang Require Import IntegerExpressions ErasedInference Sugar BasicTypingProps.
 From Denotation Require Import Context.
