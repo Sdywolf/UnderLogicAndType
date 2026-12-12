@@ -216,3 +216,15 @@ CoreLang/theories/StateExpressions.v
 CoreLang/theories/RecordOperations.v
 ContextTyping/examples/MemoRecords.v
 ContextTyping/examples/MemoTraversal.v
+CoreLang/theories/RecursiveExpressions.v
+CoreLang/theories/BitOperations.v
+CoreLang/theories/PackedList.v
+CoreLang/theories/ListEmission.v
+ContextTyping/theories/ListSeparation.v
+ContextTyping/examples/MaskedTraversal.v
+ContextTyping/theories/QuantifiedVC.v
+ContextTyping/theories/QuantifiedChecking.v
+ContextTyping/theories/VCExport.v
+ContextTyping/examples/QuantifiedObligations.v
+ContextTyping/theories/SymbolicQualifiers.v
+ContextTyping/examples/SymbolicQualifierChecks.v

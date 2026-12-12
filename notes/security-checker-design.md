@@ -172,7 +172,7 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 15 (H1, H3, H4, H5, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, N1, N2, N4) |
+| Positive NI/GNI programs | 17 | 16 (H1, H3, H4, H5, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, G7, N1, N2, N4) |
 | Negative programs with validated counterexamples | 5 | 4 (G2, G5, H7, N3) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. The remaining three full targets have no direct checker verdict.
+correspondence. N5 and N6 still lack a direct checker verdict.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -607,9 +607,105 @@ The operational loop theorem, invariant induction, checker verdict and
 source correspondence are closed under the global context. The world
 typing proof uses inherited proof irrelevance.
 
+### G7 masked linked-list traversal
+
+The public fiber key is the traversal length. The private column contains
+the complete immutable input list encoded with zero for nil and a
+positive natural for each cons. Each iteration takes the head and tail,
+adds the signed head to the running sum, draws an unbounded integer,
+XORs it with the sum, and constructs a fresh cons whose tail is the
+previous output. The program returns one scalar encoding the entire
+ordered result. `PackedList.list_code_injective` and
+`MaskedTraversal.codes_injective` establish injectivity, including for
+empty lists and negative elements. `heap_observations` relates all
+completed runs in both directions to source pointer traversal and
+allocation at fresh nodes in the output heap.
+
+`FullDraw` is a library contract on one unary mask operation. Its XOR
+instance constructs a matching integer for every requested output at
+the current sum. The code for XOR is a fixed point on signed bit pairs
+derived from existing CoreLang operators. Its correctness theorem holds
+for all signed inputs. `match_iteration` lifts the local witness through
+a loop. At every step it extends the same matching execution, preserving
+the whole public prefix while its private accumulator can differ.
+The checker checks the public length and applies this rule under native
+Dot and Result Separation. The rule works for all private scalar inputs,
+including length and list encodings that did not originate from a source
+list. Source equivalence uses the actual length of the represented list.
+
+In one Rocq 9.1.1 run the completed and total-mode verdicts took 0.155 s
+and 0.004 s to elaborate. Erasing the public length or replacing the
+draw with identity gave Unknown in 0.038 s and 0.002 s respectively.
+All four verdict tactics took less than 0.001 s. The XOR computation,
+draw contract, relational induction, computed verdict, source and heap
+correspondences are closed under the global context. The world-level
+fiber typing theorem inherits proof irrelevance.
+
+### Quantified verification conditions and certificate reconstruction
+
+`QuantifiedVC.runs` translates returns, signed and natural draws, named
+lets, and path tests to formulas over two sets of integer variables.
+`runs_correct` proves equivalence with completed observations. `mix`
+requires a completed left execution and a completed right execution
+before requesting a fresh matching left execution. `agreement` compares
+the two existing observations. A successful proof of either formula
+enters the ordinary checker through `QuantifiedChecking`. Keys are the
+actual free columns of the target. Expressions include integer arithmetic,
+conditionals, numeric encodings and pair projections. Formulas include
+boolean operations, existential, universal and let binders.
+
+`symbolic_qual` embeds this fragment into a native qualifier by
+existentially projecting onto a declared support. `synthesized_choice`
+keeps the input columns and the result binder. `synth_choice_over`
+certifies that each completion satisfies the inferred refinement.
+`subtype_completed_over` weakens the refinement using a checked
+implication at identical support. An uninterpreted native predicate
+continues to require its own evidence.
+
+With Z3 on PATH in the Rocq toolchain, build the project and run:
+
+```bash
+python3 tools/check_quantified_vc.py ContextTypingExamples.QuantifiedObligations \
+  QuantifiedObligations.obligation --smt2 /tmp/match.smt2 --certificate /tmp/CheckedVC.v
+```
+
+The driver exports the named Rocq formula to SMT-LIB, checks the
+negation, and attempts proof reconstruction against the original formula
+after an unsat response. The generated file contains an ordinary
+`Certificate` instance and can be imported by a client of the checker.
+Loading the generated certificate changes the partial signed-shift check
+from Unknown to Verified. Negative secret inputs have no completed run.
+`Print Assumptions` reports no assumptions for the reconstructed instance.
+Rocq checks the original obligation even if the solver or serializer is
+wrong. A model of the negated VC produces Unknown for this proof request.
+A security refutation still requires a separate operational counterexample.
+
+For the successful partial shift, Z3 made one call and reconstruction
+succeeded. The invalid universal bound made one call and returned
+`invalid_vc`. The valid parity partition made one call and returned
+`proof_reconstruction_failed`. Its integer-division witness is outside
+the affine reconstruction heuristic. A zero solver budget returned
+`solver_timeout` before invoking Z3. These four integration probes are
+separate from the 22 program benchmarks.
+
 ### H5 modular memoization
 
-`MemoTraversal.cache_checked` checks the open client in completed mode.
+`MemoTraversal.component_checked` checks public data flow through the full
+open client. Its `history_pair` relates equal saved values and histories.
+`cache_checked` additionally checks the open iterator with a step contract
+on `cache_pair`. Stage zero is the uninitialized seed with empty tails and
+zero fields. Every positive stage requires saved = g(key). The generic
+`iteration_by_contract` rule checks the seed and the step's invariant
+type, then uses the same step closure at every iteration.
+
+`update_contract` discharges this contract for the actual update body.
+`answer_graph` uses the callback graph on the seed and on misses. On
+hits it transports the previous graph along key equality. The write
+retains the returned private state and the full history. `valid_loop_rows`
+supplies all the required bindings and `same_loop` proves equality after
+substitution with the original program. `wrong_cached_answer` rejects two
+copies of a stage-one entry holding 1 at key 0 for constant-zero g.
+Changing the step's codomain gives Unknown in `unpreserved_step`.
 It invokes the callback on zero to seed the cache, including for an empty
 request list. Each subsequent iteration compares the requested key with
 the cached key. A hit reuses the saved answer and private state. A miss
