@@ -212,3 +212,5 @@ ContextTyping/examples/ExceptionTraversal.v
 CoreLang/theories/RegisterIteration.v
 ContextTyping/theories/RegisterChecking.v
 ContextTyping/examples/CounterInvariant.v
+CoreLang/theories/StateExpressions.v
+CoreLang/theories/RecordOperations.v
