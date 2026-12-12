@@ -10,28 +10,28 @@ Times are seconds from one Rocq 9.1.1 run with two measurement workers. Each cel
 
 | Case and source | Context and symbolic program | Target | Completed, seconds | Total, seconds |
 | --- | --- | --- | --- | --- |
-| [H1 · iter](../ContextTyping/examples/ExceptionTraversal.v) | `annotated program` | D{8,10} P | Verified 0.001 / 0.023 | Unknown 0.000 / 0.000 |
+| [H1 · iter](../ContextTyping/examples/ExceptionTraversal.v) | `annotated program` | D{8,10} P | Verified 0.001 / 0.017 | Unknown 0.000 / 0.000 |
 | [H2 · length′](../ContextTyping/examples/PrivateLength.v) | `annotated program` | D{3} P | Verified 0.000 / 0.002 | Unknown 0.000 / 0.000 |
 | [H3 · addPrivileged](../ContextTyping/examples/PrivilegedReport.v) | `annotated program` | D{public_args} P | Verified 0.000 / 0.005 | Unknown 0.000 / 0.000 |
 | [H4 · valDep](../ContextTyping/examples/DependentCell.v) | `annotated program` | D∅ P | Verified 0.000 / 0.002 | Unknown 0.000 / 0.000 |
-| [H5 · memoize](../ContextTyping/examples/MemoTraversal.v) | `annotated program` | D{12} P | Verified 0.001 / 0.201 | Unknown 0.000 / 0.000 |
+| [H5 · memoize](../ContextTyping/examples/MemoTraversal.v) | `annotated program` | D{12} P | Verified 0.001 / 0.157 | Unknown 0.000 / 0.000 |
 | [H6 · awk](../ContextTyping/examples/OverwriteFrame.v) | `annotated program` | D∅ P | Verified 0.000 / 0.001 | Unknown 0.000 / 0.000 |
-| [H7 · awk_bad](../ContextTyping/examples/ReentrantSchedule.v) | `environment program` | S{secret} O | Refuted 0.002 / 0.009 | Refuted 0.006 / 0.056 |
-| [H8 · lambda_service](../ContextTyping/examples/ServiceEffects.v) | `annotated H8StatePassing.body` | D{public_key} P | Verified 0.000 / 0.005 | Unknown 0.000 / 0.000 |
+| [H7 · awk_bad](../ContextTyping/examples/ReentrantSchedule.v) | `environment program` | S{secret} O | Refuted 0.002 / 0.010 | Refuted 0.007 / 0.059 |
+| [H8 · lambda_service](../ContextTyping/examples/ServiceEffects.v) | `annotated H8StatePassing.body` | D{public_key} P | Verified 0.000 / 0.004 | Unknown 0.000 / 0.000 |
 | [H9 · leak_funs](../ContextTyping/examples/CallbackSelection.v) | `annotated program` | D{5} P | Verified 0.000 / 0.003 | Unknown 0.000 / 0.000 |
-| [G1 · C3](../ContextTyping/examples/UnboundedInteger.v) | `environment (choice_term shift)` | S{high} O | Verified 0.076 / 0.011 | Unknown 0.068 / 0.000 |
-| [G2 · C4](../ContextTyping/examples/UnboundedInteger.v) | `environment (choice_term bounded)` | S{high} O | Refuted 0.171 / 0.099 | Refuted 0.182 / 0.096 |
-| [G3 · ForEx](../ContextTyping/examples/PublicMinimum.v) | `environment program` | D{low} S{high} O | Verified 0.305 / 0.049 | Unknown 0.002 / 0.000 |
-| [G4 · nondet-nonleak2](../ContextTyping/examples/FlipBit.v) | `CtxEmpty program` | F | Verified 0.004 / 0.065 | Unknown 0.016 / 0.001 |
-| [G5 · nondet-leak2](../ContextTyping/examples/CoinAddition.v) | `CtxEmpty program` | F | Refuted 0.004 / 0.070 | Refuted 0.015 / 0.015 |
-| [G6 · p4_gni](../ContextTyping/examples/P4GNI.v) | `environment program` | S{secret} O | Verified 0.001 / 0.001 | Unknown 0.010 / 0.000 |
-| [G7 · HSL masked list](../ContextTyping/examples/MaskedTraversal.v) | `environment program` | D{count} S{high} O | Verified 0.035 / 0.063 | Unknown 0.005 / 0.000 |
-| [N1 · Hypra secure](../ContextTyping/examples/HypraInteger.v) | `environment program` | D{low} P | Verified 0.062 / 0.015 | Unknown 0.009 / 0.000 |
-| [N2 · RedSoundRSE (secure)](../ContextTyping/examples/CounterInvariant.v) | `environment program` | D{field} P | Verified 0.062 / 0.009 | Unknown 0.005 / 0.000 |
-| [N3 · RedSoundRSE (leaking)](../ContextTyping/examples/RedShift.v) | `environment program` | D{y0,y1,y2,field} P | Refuted 0.002 / 0.086 | Unknown 0.006 / 0.000 |
-| [N4 · Webstore](../ContextTyping/examples/Webstore.v) | `environment program` | D{product_id} P | Verified 0.001 / 0.001 | Unknown 0.055 / 0.000 |
-| [N5 · ReviewerAnonymity-NoLeak](../ContextTyping/examples/ReviewerNotifications.v) | `environment safe` | D{pub} P | Verified 0.201 / 0.039 | Unknown 0.192 / 0.000 |
-| [N6 · ReviewerAnonymity-Leak](../ContextTyping/examples/ReviewerNotifications.v) | `environment leaking` | D{pub} P | Refuted 0.218 / 0.071 | Refuted 0.244 / 0.159 |
+| [G1 · C3](../ContextTyping/examples/UnboundedInteger.v) | `environment (choice_term shift)` | S{high} O | Verified 0.059 / 0.006 | Unknown 0.064 / 0.000 |
+| [G2 · C4](../ContextTyping/examples/UnboundedInteger.v) | `environment (choice_term bounded)` | S{high} O | Refuted 0.172 / 0.052 | Refuted 0.240 / 0.104 |
+| [G3 · ForEx](../ContextTyping/examples/PublicMinimum.v) | `environment program` | D{low} S{high} O | Verified 0.279 / 0.066 | Unknown 0.002 / 0.000 |
+| [G4 · nondet-nonleak2](../ContextTyping/examples/FlipBit.v) | `CtxEmpty program` | F | Verified 0.006 / 0.084 | Unknown 0.020 / 0.000 |
+| [G5 · nondet-leak2](../ContextTyping/examples/CoinAddition.v) | `CtxEmpty program` | F | Refuted 0.005 / 0.074 | Refuted 0.013 / 0.013 |
+| [G6 · p4_gni](../ContextTyping/examples/P4GNI.v) | `environment program` | S{secret} O | Verified 0.001 / 0.001 | Unknown 0.006 / 0.000 |
+| [G7 · HSL masked list](../ContextTyping/examples/MaskedTraversal.v) | `environment program` | D{count} S{high} O | Verified 0.036 / 0.048 | Unknown 0.006 / 0.000 |
+| [N1 · Hypra secure](../ContextTyping/examples/HypraInteger.v) | `environment program` | D{low} P | Verified 0.060 / 0.010 | Unknown 0.017 / 0.000 |
+| [N2 · RedSoundRSE (secure)](../ContextTyping/examples/CounterInvariant.v) | `environment program` | D{field} P | Verified 0.061 / 0.009 | Unknown 0.006 / 0.000 |
+| [N3 · RedSoundRSE (leaking)](../ContextTyping/examples/RedShift.v) | `environment program` | D{y0,y1,y2,field} P | Refuted 0.003 / 0.083 | Unknown 0.006 / 0.000 |
+| [N4 · Webstore](../ContextTyping/examples/Webstore.v) | `environment program` | D{product_id} P | Verified 0.002 / 0.002 | Unknown 0.054 / 0.000 |
+| [N5 · ReviewerAnonymity-NoLeak](../ContextTyping/examples/ReviewerNotifications.v) | `environment safe` | D{pub} P | Verified 0.217 / 0.042 | Unknown 0.187 / 0.000 |
+| [N6 · ReviewerAnonymity-Leak](../ContextTyping/examples/ReviewerNotifications.v) | `environment leaking` | D{pub} P | Refuted 0.259 / 0.073 | Refuted 0.315 / 0.151 |
 
 ## Additional targets on the same programs
 
@@ -40,9 +40,24 @@ These two checks use the same timing and evidence audit. The counts above cover 
 | Check | Context, program and target | Completed, seconds | Total, seconds |
 | --- | --- | --- | --- |
 | `MemoTraversal.cache_checked` | `checked_cache loop_program target` | Verified 0.001 / 0.004 | Unknown 0.000 / 0.000 |
-| `FlipBit.precise_checked` | `CtxEmpty program precise_target` | Verified 5.914 / 0.029 | Unknown 5.815 / 0.000 |
+| `FlipBit.precise_checked` | `CtxEmpty program precise_target` | Verified 5.775 / 0.027 | Unknown 5.432 / 0.000 |
 
 H5 checks the seed and an invariant-preserving update. For each initialized entry the saved value equals g(key). The proof instantiates that step with the original update and discharges its contract from the callback graph. G4 uses the unchanged function with a precise Over/Under intersection supported on both arguments. It requires both outputs at each input. Both additional evidence objects use inherited proof irrelevance.
+
+## Unknown results
+
+For either mode the JSON field `diagnostic` records the reason carried by
+`SecurityChecker.UnknownBecause`. Diagnostic extraction is outside the timed
+verdict. The top-level `assumptions` field audits completed-mode evidence.
+It is `null` when that mode gives Unknown and `[]` when an actual proof
+is closed under the global context. A total-mode Unknown leaves a completed
+audit intact.
+
+Run `python3 -B -m unittest tools.test_evaluate_security` after building.
+The repeated-row control `SameInput.invalid_swap` reports
+`NoApplicableCompletedRule`. The driver keeps the total-mode result from
+`total_private`, whose separate scope contains the original swap probe.
+This control is outside the benchmark counts.
 
 ## Evidence and annotation burden
 

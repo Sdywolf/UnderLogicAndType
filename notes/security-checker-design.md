@@ -734,6 +734,16 @@ input twice produces Unknown. `ReviewerNotifications.public_observations`
 and `private_observations` give both source correspondences for arbitrary
 lists. `all_notifications` proves injectivity of the full observation.
 
+For new clients use `sort_client cmp pub priv`, which expands to
+`tlete (tapp (sort_rows cmp) (columns pub priv)) (tapp payloads (vbvar 0))`.
+The earlier `tapp (notifications cmp) (cons_slot pub (cons_slot priv nil_reader))`
+wrapper has an operational specification in `notifications_run`, but the
+checker does not unfold arbitrary reader applications. It returns Unknown
+for that wrapper with either benchmark comparator. The independent
+[import regression](../ContextTyping/examples/CheckerOrderImport.v) checks
+that importing `SecurityChecker` registers the standard comparator
+contracts. Negative checks still need candidate rows from the caller.
+
 The completed checks verify N5 and refute N6. Total mode returns Unknown
 for N5 and Refuted for N6. The repeated-input control yields Unknown.
 

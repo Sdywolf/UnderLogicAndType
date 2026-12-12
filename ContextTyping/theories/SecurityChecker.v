@@ -10,6 +10,11 @@ From ContextTypeLanguage Require Import Syntax.
 From Stdlib Require Import List.
 Import ListNotations QuantifiedVC.QuantifiedVC.
 
+(** Register the built-in comparison contracts without opening the
+    sorting implementation or bringing any example probes into scope. *)
+#[export] Existing Instances StableListSort.StableListSort.lexical_order
+  StableListSort.StableListSort.ordered_fields StableListSort.StableListSort.projected_order.
+
 Module SecurityChecker.
 Class InferenceDomain (C : Type) := {
   inferred_type : Type;

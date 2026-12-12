@@ -237,3 +237,4 @@ ContextTyping/theories/StructuralSubtyping.v
 ContextTyping/theories/SecurityChecker.v
 ContextTyping/examples/CheckerAPI.v
 ContextTyping/examples/SharedMaskCheck.v
+ContextTyping/examples/CheckerOrderImport.v

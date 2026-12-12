@@ -75,6 +75,7 @@ rocq makefile -f _CoqProject -o Makefile
 make -j4
 rocq check -silent $(awk '/^-R /' _CoqProject | xargs) ContextTyping.Soundness \
   ContextTypingExamples.CheckerAPI ContextTypingExamples.SharedMaskCheck ContextTypingExamples.FlipBit
+python3 -B -m unittest tools.test_evaluate_security
 python3 tools/evaluate_security.py --jobs 2 --output /tmp/security-results.json
 python3 tools/evaluate_security.py --jobs 2 H5_invariant G4_precise
 python3 tools/check_quantified_vc.py ContextTypingExamples.QuantifiedObligations \

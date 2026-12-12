@@ -68,8 +68,16 @@ def measure(job):
         middle = len(text.encode())
         text += "Proof. reflexivity. Qed.\n"
         target["span"] = (start, middle, len(text.encode()))
-        if mode == "completed":
-            accessor = "sound" if target["status"] == "Verified" else "refutation"
+        if target["status"] == "Unknown":
+            # Inspect the API result while local probes are still in scope.
+            # Delimit the reason because Rocq can wrap its arguments across lines.
+            text += (f"Goal True. Proof. let r := eval vm_compute in "
+                     f"(SecurityChecker.check_context_type {target['args']}) in\n"
+                     "  lazymatch r with SecurityChecker.UnknownBecause ?why =>\n"
+                     f'    idtac "DIAGNOSTIC_{mode}" why "END_DIAGNOSTIC" end.\n'
+                     "  exact I. Qed.\n")
+        elif mode == "completed":
+            accessor = {"Verified": "sound", "Refuted": "refutation"}[target["status"]]
             text += (f"Definition checked_evidence := check_security_type_{accessor} {target['args']} (eq_trans (eq_sym (SecurityChecker.status_agrees {target['args']})) measured_completed).\n"
                      "Print Assumptions checked_evidence.\n")
     # Restore the enclosing sections/modules without replaying unrelated
@@ -94,7 +102,7 @@ def measure(job):
     if run.returncode:
         raise RuntimeError(f"{case} failed\n{run.stderr}\n{run.stdout[-700:]}")
     timings = [(int(a), int(b), float(t)) for a,b,t in TIMING.findall(run.stdout)]
-    for target in targets.values():
+    for mode, target in targets.items():
         start, middle, end = target.pop("span")
         stages = [t for a,b,t in timings if start <= a < middle]
         proof = [t for a,b,t in timings if middle <= a < end]
@@ -102,10 +110,19 @@ def measure(job):
             raise ValueError(f"missing timing for {case}: {stages}, {proof}")
         target["elaboration_s"] = stages[0]
         target["proof_s"] = round(sum(proof), 3)
-    assumptions = re.findall(r"^(\w+(?:\.\w+)+)\s*:", run.stdout, re.MULTILINE)
-    if not assumptions and "Closed under the global context" not in run.stdout:
-        raise ValueError(f"missing assumptions audit for {case}")
-    return {"benchmark": case, "module": module, **targets, "assumptions": sorted(set(assumptions))}
+        if target["status"] == "Unknown":
+            reason = re.search(rf"DIAGNOSTIC_{mode}\s+(.+?)\s+END_DIAGNOSTIC", run.stdout, re.DOTALL)
+            if not reason:
+                raise ValueError(f"missing diagnostic for {case} ({mode})")
+            target["diagnostic"] = " ".join(reason.group(1).split())
+    # null means there was no completed evidence to audit. An empty list
+    # means Rocq audited a proof closed under the global context.
+    assumptions = None
+    if targets["completed"]["status"] != "Unknown":
+        assumptions = sorted(set(re.findall(r"^(\w+(?:\.\w+)+)\s*:", run.stdout, re.MULTILINE)))
+        if not assumptions and "Closed under the global context" not in run.stdout:
+            raise ValueError(f"missing assumptions audit for {case}")
+    return {"benchmark": case, "module": module, **targets, "assumptions": assumptions}
 
 
 def main():
