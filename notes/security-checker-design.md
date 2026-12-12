@@ -265,6 +265,28 @@ arguments, sets the bit and nondeterministically flips or keeps it. Both
 inputs remain symbolic. Branch coverage reconstructs both 0 and 1 at every
 completing input. Completed checking returned Verified (0.029 s). Total
 checking returned Unknown (0.006 s). No annotations or SMT calls are used.
+
+For §5.4, `FlipBit.precise_target` keeps the arrow and wand and uses the
+existing `precise_ty` intersection. Its predicate is membership in {0,1}
+at bound column 0 with padding at 1 and 2 for the low and high inputs.
+Opening each argument preserves the output slot. The completed rule
+`CheckedCompletedPrecise` checks ordinary well-formedness and requires
+an exact result set at **every** admissible store. `precise_row_iff`
+relates that set to the predicate on each agreeing input/output row.
+`precise_implies_separation` derives completed separation for any
+well-scoped observation key by transferring a run to the other store.
+
+The automatic rule handles fixed output ranges, including padding and
+opening, disjunctions of constant equalities, numerical leaves checked in both directions, and conditionals
+with a proved boolean guard and the same range on both branches.
+A guard must produce a result on each input. The ordinary completed
+separation rule also handles prefixes that might diverge, so it would
+be insufficient for this Under obligation. `divergent_prefix` and
+`missing_two` return Unknown. In `pooled_only`, at low 0, high 1 gives
+only 0 while high 0 gives only 1. `pooling_rejected` returns Unknown
+for that program. The unchanged G4 verifies in completed mode. Its
+precise target remains Unknown in total mode.
+
 G5 (`CoinAddition`) executes either signed addition or the unchanged public
 input. The candidate secrets are 0 and 1 at public 0. Two supplied coin
 choices guide replay. The checker independently excludes observation 1
@@ -643,12 +665,8 @@ ordinary CoreLang applications and lets to evaluate the cache operations.
 `StateExpressions.reader_exact` proves the compilation of record
 expressions preserves every completed outcome.
 
-In one Rocq 9.1.1 run the verdict tactics took 0.120 s for the completed
-check, less than 0.001 s for total-mode Unknown, and 0.061 s for Unknown
-after removing the response contract. The six audited theorems covering
-expression evaluation, saving a frame, the verdict, callback binding,
-source observations and full-list equivalence are closed under the
-global context.
+The [evaluation](security-checker-evaluation.md) measures the full
+client and the iterator invariant separately.
 
 ### G7 masked linked-list traversal
 

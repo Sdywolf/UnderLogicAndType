@@ -16,7 +16,7 @@ SUITE = [
     ("H2","PrivateLength","private_length","total_result"),
     ("H3","PrivilegedReport","worker_checked","total_mode_result"),
     ("H4","DependentCell","conditional_read","total_mode_result"),
-    ("H5","MemoTraversal","cache_checked","total_result"),
+    ("H5","MemoTraversal","component_checked","component_total"),
     ("H6","OverwriteFrame","public_overwrite","total_result"),
     ("H7","ReentrantSchedule","open_program_refuted","total_mode_result"),
     ("H8","ServiceEffects","open_service_checked","total_mode_result"),
@@ -34,6 +34,12 @@ SUITE = [
     ("N4","Webstore","direct_check","total_mode_result"),
     ("N5","ReviewerNotifications","public_sort_checked","total_public"),
     ("N6","ReviewerNotifications","private_sort_refuted","total_private"),
+]
+# Extra targets on existing programs. Keep the original 22 comparisons
+# stable, and expose the two independent obligations for explicit runs.
+ADDITIONAL = [
+    ("H5_invariant","MemoTraversal","cache_checked","total_result"),
+    ("G4_precise","FlipBit","precise_checked","precise_total"),
 ]
 TIMING = re.compile(r"^Chars (\d+) - (\d+) .*? ([\d.]+) secs", re.MULTILINE)
 
@@ -108,10 +114,11 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("cases", nargs="*")
     args = parser.parse_args()
-    known = {job[0] for job in SUITE}
+    suite = SUITE + ADDITIONAL if args.cases else SUITE
+    known = {job[0] for job in suite}
     if args.jobs < 1 or not set(args.cases) <= known:
         parser.error("use a positive job count and benchmark IDs from the suite")
-    jobs = [job for job in SUITE if not args.cases or job[0] in args.cases]
+    jobs = [job for job in suite if not args.cases or job[0] in args.cases]
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         results = list(pool.map(measure, jobs))
     data = json.dumps(results, indent=2, ensure_ascii=False) + "\n"

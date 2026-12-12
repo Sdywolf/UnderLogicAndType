@@ -20,6 +20,8 @@ A world contains admissible stores. Dot evaluates the whole inner type in each n
 
 **TotalCorrectness** requires ordinary typing, including must-termination at all admissible inputs. **CompletedExecutions** checks the indicated relational judgment over completed runs. For agreement, two such runs with equal public columns must return the same public observation. For separation, let C(k) ≡ ∃v. R(k,v) and O(v) ≡ ∃k. R(k,v). The requirement is R(k,v) ↔ C(k) ∧ O(v). A key with no completed execution contributes no obligation to produce a result. The empty completed relation satisfies that product and supplies no Under witness. The completed interpreter supports the target forms enumerated by `checked_judgment`, including an introduction rule for complete function targets. [Mode judgments](../ContextTyping/theories/CompletedChecking.v) · [Separation modes and counterexamples](../ContextTyping/examples/SeparationModes.v)
 
+A precise natural-number target uses the existing intersection of Over and Under with the same qualifier q. For the supported fragment, q denotes a fixed output range R, possibly padded with input columns. For every admissible world m, each store s in m and each value v, the obligation is σ ⊢ e ⇓ v iff v ∈ R, with σ = s. Each member of R needs its own completed run at s. The checker proves completion of a conditional guard before combining exact branch ranges. This establishes no must-termination claim. [Pointwise coverage and its separation consequence](../ContextTyping/theories/PreciseCoverage.v)
+
 ## 6. Declarative rules
 
 The native judgment is `has_context_type Φ Σ Γ e T`. Variable lookup uses the binding and its erasure. Let checks the body after opening with a fresh name. Ordinary and separating arrows impose their corresponding context premise on application. Subsumption requires `sub_type_under`, comprising well-formedness, equal erasures, and entailment in every admissible world. A uniform-result or coverage rule may introduce Result Separation after the inner target has been established. Completed checking has distinct constructors for public agreement, separation, fiberwise separation, refinements, persistence and function checking. The function rule checks the opened body in an extended comma or separating context and carries an application certificate. [Native rules](../ContextTyping/theories/Typing.v) · [Completed application](../ContextTyping/theories/CompletedApplication.v) · [Completed rules](../ContextTyping/theories/CompletedChecking.v)
@@ -31,6 +33,8 @@ An effect model interprets named data relations on pairs of closed values. An ar
 ## 8. Using the bidirectional algorithm
 
 Import `ContextTyping.SecurityChecker`. Use `SecurityChecker.infer_context_type mode Γ e` for an optional type paired with its justification. `SecurityChecker.check_context_type mode Γ e T` returns a dependent result indexed by the query. `SecurityChecker.inspect` also exposes the intermediate type, its evidence when synthesis succeeds, and generated arithmetic formulas. `VerifiedWith` contains the derivation with the applied rules, `RefutedWith` contains the counterexample, and `UnknownBecause` carries the proof-search diagnostic. Use `SecurityChecker.verdict` for a compact regression assertion. The annotated context in the result index records the callback assumptions. A directed checker can succeed even when synthesis alone returns None.
+
+For a relational context, successful completed synthesis carries a proof of ordinary context well-formedness, equality of the erased binding maps, ordinary typing at the inferred erasure, local closure, and the relational derivation. Checking ordinary typing traverses both branches even if the guard is constant. A missing premise returns None.
 
 For total typing, synthesis recursively handles supported variable, constant, arithmetic, lambda, let and application forms. A named argument instantiates the dependent codomain. Subtyping can project either component of an intersection, introduce empty Dot, forget separation, or narrow an ordinary Over argument to its persistent form under the proved domain rule. Relational arrow comparison reverses direction at the domain and preserves it at the result. Symbolic Over subtyping uses a checked implication at the declared support. A recursive iterator checks the seed, the shared count, and preservation by its open step body. [Synthesis and checking](../ContextTyping/theories/ProgramInference.v) · [Subtyping](../ContextTyping/theories/StructuralSubtyping.v) · [Iteration](../ContextTyping/theories/IterationContracts.v) · [API examples](../ContextTyping/examples/CheckerAPI.v)
 
@@ -70,8 +74,9 @@ Use the repository’s opam build instructions with Rocq 9.1.1, stdpp revision `
 rocq makefile -f _CoqProject -o Makefile
 make -j4
 rocq check -silent $(awk '/^-R /' _CoqProject | xargs) ContextTyping.Soundness \
-  ContextTypingExamples.CheckerAPI ContextTypingExamples.SharedMaskCheck
+  ContextTypingExamples.CheckerAPI ContextTypingExamples.SharedMaskCheck ContextTypingExamples.FlipBit
 python3 tools/evaluate_security.py --jobs 2 --output /tmp/security-results.json
+python3 tools/evaluate_security.py --jobs 2 H5_invariant G4_precise
 python3 tools/check_quantified_vc.py ContextTypingExamples.QuantifiedObligations \
   QuantifiedObligations.obligation --smt2 /tmp/match.smt2 --certificate /tmp/CheckedVC.v
 ```
