@@ -28,6 +28,8 @@ Notation "'$ₗ' x" := (LVFree x)
     Core syntax and structural functions for context types and contexts. *)
 
 
+Inductive result_operator := FiberDot | ResultSep.
+
 Inductive context_ty : Type :=
   | CTOver  (b : base_ty) (φ : type_qualifier)
   | CTUnder (b : base_ty) (φ : type_qualifier)
@@ -36,7 +38,11 @@ Inductive context_ty : Type :=
   | CTSum   (τ1 τ2 : context_ty)
   | CTArrow (τx τ : context_ty)
   | CTWand  (τx τ : context_ty)
-  | CTPersist (τ : context_ty).
+  | CTPersist (τ : context_ty)
+  | CTIndexed (op : result_operator) (X : lvset) (τ : context_ty).
+
+Notation CTDot := (CTIndexed FiberDot).
+Notation CTResultSep := (CTIndexed ResultSep).
 
 Inductive ctx : Type :=
   | CtxEmpty
@@ -115,6 +121,7 @@ Fixpoint context_ty_lvars_at (d : nat) (τ : context_ty) : lvset :=
   | CTArrow τx τ
   | CTWand τx τ => context_ty_lvars_at d τx ∪ context_ty_lvars_at (S d) τ
   | CTPersist τ => context_ty_lvars_at d τ
+  | CTIndexed _ X τ => lvars_at_depth d X ∪ context_ty_lvars_at d τ
   end.
 
 Definition context_ty_lvars (τ : context_ty) : lvset :=
@@ -152,6 +159,7 @@ Fixpoint cty_depth (τ : context_ty) : nat :=
   | CTArrow τ1 τ2
   | CTWand τ1 τ2 => S (Nat.max (cty_depth τ1) (cty_depth τ2))
   | CTPersist τ => S (cty_depth τ)
+  | CTIndexed _ _ τ => S (cty_depth τ)
   end.
 
 Fixpoint ctx_dom (Γ : ctx) : aset :=
@@ -200,6 +208,7 @@ Fixpoint cty_open (k : nat) (x : atom) (τ : context_ty) : context_ty :=
   | CTArrow τx τ => CTArrow (cty_open k x τx) (cty_open (S k) x τ)
   | CTWand τx τ => CTWand (cty_open k x τx) (cty_open (S k) x τ)
   | CTPersist τ => CTPersist (cty_open k x τ)
+  | CTIndexed op X τ => CTIndexed op (lvars_open k x X) (cty_open k x τ)
   end.
 
 #[global] Instance open_cty_atom_inst : Open atom context_ty := cty_open.
@@ -224,6 +233,7 @@ Fixpoint cty_shift (k : nat) (τ : context_ty) : context_ty :=
   | CTArrow τx τ => CTArrow (cty_shift k τx) (cty_shift (S k) τ)
   | CTWand τx τ => CTWand (cty_shift k τx) (cty_shift (S k) τ)
   | CTPersist τ => CTPersist (cty_shift k τ)
+  | CTIndexed op X τ => CTIndexed op (lvars_shift_from k X) (cty_shift k τ)
   end.
 
 #[global] Instance shift_cty_inst : Shift context_ty := cty_shift.
@@ -252,6 +262,7 @@ Fixpoint context_ty_msubst_store
   | CTWand τx τ =>
       CTWand (context_ty_msubst_store σ τx) (context_ty_msubst_store σ τ)
   | CTPersist τ => CTPersist (context_ty_msubst_store σ τ)
+  | CTIndexed op X τ => CTIndexed op (X ∖ lvars_of_atoms (dom σ)) (context_ty_msubst_store σ τ)
   end.
 
 Fixpoint erase_ty (τ : context_ty) : ty :=
@@ -264,6 +275,7 @@ Fixpoint erase_ty (τ : context_ty) : ty :=
   | CTArrow τx τ => erase_ty τx →ₜ erase_ty τ
   | CTWand τx τ => erase_ty τx →ₜ erase_ty τ
   | CTPersist τ => erase_ty τ
+  | CTIndexed _ _ τ => erase_ty τ
   end.
 
 Fixpoint lift_ty (s : ty) : context_ty :=
@@ -320,6 +332,7 @@ Fixpoint cty_vars_equiv (τ1 τ2 : context_ty) : Prop :=
   | CTWand τ11 τ12, CTWand τ21 τ22 =>
       cty_vars_equiv τ11 τ21 /\ cty_vars_equiv τ12 τ22
   | CTPersist τ1, CTPersist τ2 => cty_vars_equiv τ1 τ2
+  | CTIndexed op X τ, CTIndexed op' Y τ' => op = op' /\ X = Y /\ cty_vars_equiv τ τ'
   | _, _ => False
   end.
 
@@ -337,11 +350,13 @@ Proof.
   - intro τ. induction τ; cbn [cty_vars_equiv]; try split; eauto.
   - intros τ1 τ2. induction τ1 in τ2 |- *.
     all: destruct τ2; cbn [cty_vars_equiv]; try tauto.
+    all: try solve [intros [? [? Hinner]]; repeat split; eauto; congruence].
     all: try (intros H; destruct H as [H1 H2]; split; try congruence;
       try symmetry; eauto).
     intros H. eauto.
   - intros τ1 τ2 τ3. induction τ1 in τ2, τ3 |- *.
     all: destruct τ2, τ3; cbn [cty_vars_equiv]; try tauto.
+    all: try solve [intros [? [? Hinner]] [? [? Hnext]]; repeat split; eauto; congruence].
     all: try (intros Hxy Hyz; destruct Hxy as [Hxy1 Hxy2];
       destruct Hyz as [Hyz1 Hyz2]; split; try congruence;
       try etransitivity; eauto).
@@ -617,6 +632,8 @@ Proof.
       (cty_open (d + k) x (CTPersist τ)).
     cbn [cty_open context_ty_lvars_at].
     rewrite IHτ. reflexivity.
+  - change ({d + k ~> x} CTIndexed op X τ) with (cty_open (d + k) x (CTIndexed op X τ)).
+    cbn [cty_open context_ty_lvars_at]. rewrite lvars_open_union, lvars_at_depth_open, IHτ. reflexivity.
 Qed.
 
 Lemma cty_open_vars k x τ :
@@ -641,6 +658,7 @@ Proof.
   - replace (S c + d) with (S (c + d)) by lia. reflexivity.
   - replace (S c + d) with (S (c + d)) by lia. reflexivity.
   - rewrite IHτ. reflexivity.
+  - rewrite lvars_at_depth_depth, IHτ. reflexivity.
 Qed.
 
 Lemma context_ty_lvars_depth τ d :
@@ -681,6 +699,7 @@ Proof.
   - rewrite !lvars_fv_union, IHτ1, (IHτ2 (S d)), <- (IHτ2 1). reflexivity.
   - rewrite !lvars_fv_union, IHτ1, (IHτ2 (S d)), <- (IHτ2 1). reflexivity.
   - rewrite IHτ. reflexivity.
+  - rewrite !lvars_fv_union, !lvars_fv_lvars_at_depth, IHτ. reflexivity.
 Qed.
 
 Lemma context_ty_lvars_fv τ :
@@ -731,6 +750,7 @@ Proof.
   - rewrite IHτ1 by exact Hkd.
     rewrite IHτ2 by lia. reflexivity.
   - rewrite IHτ by exact Hkd. reflexivity.
+  - rewrite lvars_at_depth_shift_under, IHτ by assumption. reflexivity.
 Qed.
 
 Lemma context_ty_lvars_at_shift d k τ :
@@ -756,6 +776,7 @@ Proof.
     rewrite IHτ2.
     symmetry. apply lvars_shift_from_union.
   - rewrite IHτ. reflexivity.
+  - rewrite lvars_shift_from_union, lvars_at_depth_shift_from, IHτ. reflexivity.
 Qed.
 
 Lemma cty_shift0_vars τ :
@@ -837,6 +858,7 @@ Proof.
     try rewrite ?IHτ, ?IHτ1, ?IHτ2 by lia; try reflexivity.
   - rewrite (qual_open_shift_from_under_gen (S j) (S k)) by lia. reflexivity.
   - rewrite (qual_open_shift_from_under_gen (S j) (S k)) by lia. reflexivity.
+  - rewrite lvars_open_shift_from_under_gen by assumption. reflexivity.
 Qed.
 
 Lemma cty_open_commute_fvar i j x y τ :
@@ -848,6 +870,7 @@ Proof.
     try rewrite ?IHτ, ?IHτ1, ?IHτ2 by lia; try reflexivity.
   - rewrite qual_open_commute_fvar by (try lia; exact Hxy). reflexivity.
   - rewrite qual_open_commute_fvar by (try lia; exact Hxy). reflexivity.
+  - rewrite lvars_open_commute_fresh by assumption. reflexivity.
 Qed.
 
 (** * ContextTypeLanguage.Syntax
@@ -862,6 +885,7 @@ Lemma cty_vars_equiv_erase τ1 τ2 :
 Proof.
   induction τ1 in τ2 |- *; destruct τ2; cbn [cty_vars_equiv erase_ty];
     try tauto.
+  all: try solve [intros [_ [_ Hinner]]; now apply IHτ1].
   all: try (intros H; destruct H as [H1 H2]; subst; eauto;
     rewrite ?(IHτ1_1 _ H1), ?(IHτ1_2 _ H2); reflexivity).
   intros H. apply IHτ1. exact H.
@@ -874,6 +898,7 @@ Proof.
   induction τ1 in k, τ2 |- *; destruct τ2;
     cbn [cty_vars_equiv cty_open open_one open_cty_atom_inst];
     try tauto.
+  all: try solve [intros [-> [-> Hinner]]; repeat split; now apply IHτ1].
   all: try (intros H; destruct H as [H1 H2]; split; try congruence;
     try (rewrite !qual_open_atom_vars, H2; reflexivity);
     try (apply IHτ1_1; exact H1);

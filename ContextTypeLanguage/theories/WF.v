@@ -22,6 +22,7 @@ Fixpoint cty_lc_at (d : nat) (τ : context_ty) : Prop :=
       cty_lc_at d τx /\ cty_lc_at (S d) τ
   | CTPersist τ =>
       cty_lc_at d τ
+  | CTIndexed _ X τ => lvars_lc_at d X /\ cty_lc_at d τ
   end.
 
 Definition lc_context_ty (τ : context_ty) : Prop :=
@@ -38,6 +39,7 @@ Fixpoint context_ty_shape_ok (τ : context_ty) : Prop :=
       context_ty_shape_ok τx /\ context_ty_shape_ok τ
   | CTPersist τ =>
       context_ty_shape_ok τ
+  | CTIndexed _ X τ => context_ty_shape_ok τ
   end.
 
 Definition basic_context_ty_lvars (D : lvset) (τ : context_ty) : Prop :=
@@ -69,6 +71,7 @@ Fixpoint wf_context_ty_at (d : nat) (D : aset) (τ : context_ty) : Prop :=
       wf_context_ty_at (S d) D τ
   | CTPersist τ =>
       wf_context_ty_at d D τ
+  | CTIndexed _ X τ => lvars_wf_at d D X /\ wf_context_ty_at d D τ
   end.
 
 Definition basic_context_ty (D : aset) (τ : context_ty) : Prop :=
@@ -88,6 +91,7 @@ Proof.
   - destruct Hwf as [H1 H2]. split; eauto.
   - destruct Hwf as [H1 H2]. split; eauto.
   - eauto.
+  - destruct Hwf as [HX Hτ]. split; eauto using lvars_wf_at_mono.
 Qed.
 
 #[global] Instance lc_cty_inst : Lc context_ty := lc_context_ty.
@@ -146,6 +150,7 @@ Proof.
     + eapply IHτ1; [exact Hdd|exact H1].
     + eapply (IHτ2 (S d) (S d')); [lia|exact H2].
   - eauto.
+  - destruct Hlc as [HX Hτ]. split; [intros n Hn; specialize (HX n Hn); lia|eauto].
 Qed.
 
 Lemma cty_open_above_lc_fresh d k x τ :
@@ -213,6 +218,12 @@ Proof.
       cbn [context_ty_lvars_at] in Hx.
       rewrite lvars_fv_union, !context_ty_lvars_fv_at in Hx. set_solver.
   - f_equal. eapply IHτ; eauto.
+  - destruct Hlc as [HX Hτ].
+    unfold fv_cty, context_ty_lvars in Hx. cbn [context_ty_lvars_at] in Hx.
+    rewrite lvars_fv_union, lvars_fv_lvars_at_depth, context_ty_lvars_fv_at in Hx.
+    f_equal.
+    + apply lvars_open_fresh_index; [intro Hk; specialize (HX k Hk); lia|set_solver].
+    + eapply IHτ; [exact Hdk|exact Hτ|set_solver].
 Qed.
 
 Lemma cty_open_shift_from_lc_fresh d x τ :
@@ -284,6 +295,12 @@ Proof.
       cbn [context_ty_lvars_at] in Hx. rewrite lvars_fv_union, !context_ty_lvars_fv_at in Hx.
       set_solver.
   - f_equal. apply IHτ; assumption.
+  - destruct Hlc as [HX Hτ].
+    unfold fv_cty, context_ty_lvars in Hx. cbn [context_ty_lvars_at] in Hx.
+    rewrite lvars_fv_union, lvars_fv_lvars_at_depth, context_ty_lvars_fv_at in Hx.
+    f_equal.
+    + apply lvars_open_shift_from_lc_at_fresh; [exact HX|set_solver].
+    + apply IHτ; [exact Hτ|set_solver].
 Qed.
 
 Lemma wf_context_ty_at_lc d D τ :
@@ -301,6 +318,7 @@ Proof.
       eapply IHτ1. exact H1.
     + eapply IHτ2. exact H2.
   - eauto.
+  - destruct Hwf as [HX Hτ]. split; eauto using lvars_wf_at_lc.
 Qed.
 
 Lemma basic_context_ty_lc D τ :
@@ -374,6 +392,12 @@ Proof.
       intros v Hv. apply Hvars. set_solver.
   - eapply IHτ; [exact HD| |exact Hshape].
     exact Hvars.
+  - split.
+    + intros k Hk. destruct (decide (d <= k)) as [Hle|Hlt]; [|lia].
+      exfalso. apply (HD (LVBound (k - d))), Hvars, elem_of_union_l.
+      apply lvars_at_depth_elem. exists (LVBound k). split; [now apply lvars_bv_elem|].
+      cbn [logic_var_at_depth]. rewrite decide_True by lia. reflexivity.
+    + eapply IHτ; [exact HD|set_solver|exact Hshape].
 Qed.
 
 Lemma basic_context_ty_lvars_lc D τ :
@@ -420,6 +444,8 @@ Proof.
   - destruct Hlc as [H1 H2].
     rewrite lvars_bv_union, IHτ1, IHτ2 by assumption. set_solver.
   - eauto.
+  - destruct Hlc as [HX Hτ]. rewrite lvars_bv_union, lvars_lc_at_depth_bv_empty, IHτ by assumption.
+    set_solver.
 Qed.
 
 Lemma context_ty_lvars_at_lc_of_cty_lc d τ :
@@ -480,6 +506,8 @@ Proof.
     rewrite !context_ty_lvars_fv_at in *.
     set_solver.
   - eauto.
+  - destruct Hwf as [HX Hτ]. rewrite lvars_fv_union, lvars_fv_lvars_at_depth.
+    pose proof (lvars_wf_at_fv_subset _ _ _ HX). pose proof (IHτ d D Hτ). set_solver.
 Qed.
 
 Lemma wf_context_ty_at_notin_fv d D τ x :
@@ -530,6 +558,7 @@ Proof.
         set_solver.
     + apply (IHτ2 (S d)); assumption.
   - apply IHτ; assumption.
+  - destruct Hwf as [HX Hτ]. split; eauto using lvars_wf_at_open_at.
 Qed.
 
 Lemma basic_context_ty_fv_subset D τ :

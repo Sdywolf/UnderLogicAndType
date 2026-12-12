@@ -1,4 +1,4 @@
-From ContextTyping Require Import ProgramInference ObservationContexts.
+From ContextTyping Require Import ProgramInference ObservationContexts RelationalEffects.
 From ContextTypeLanguage Require Import Syntax.
 From ContextLogic Require Import FormulaSemantics.
 From Denotation Require Import Context.
@@ -116,6 +116,39 @@ Hypothesis g_lc : lc_value g.
 Hypothesis F : first_contract.
 Hypothesis G : second_contract.
 
+(** The first callback returns its updated store. Its observable component is
+    unit. For the complete client the returned boolean is observable too. *)
+Definition first_effect : state_effect_contract S (nat * nat) unit :=
+  {| effect_pre := fun s _ s' _ => pub s = pub s';
+     effect_post := fun _ _ _ _ t _ t' _ => pub t = pub t' |}.
+
+Definition client_effect : state_effect_contract S (nat * nat) bool :=
+  {| effect_pre := fun s _ s' _ => pub s = pub s';
+     effect_post := fun _ _ _ _ t b t' b' => b = b' /\ pub t = pub t' |}.
+
+Lemma client_realizes_effect :
+  realizes_effect client_effect (fun t b => vconst (literal (b,t)))
+    (fun s hk => client f g (vconst (cnat (fst hk))) (vconst (cnat (snd hk))) (encode_store s)).
+Proof.
+  unfold client. eapply effect_let_sound with
+    (first := first_effect) (pack_first := fun t (_ : unit) => encode_store t).
+  - intros s [h k] s' [h' k'] w w' Hpub Hr Hr'.
+    destruct (F h h' s s' w w' Hpub Hr Hr') as [t [t' [Hw [Hw' Hnext]]]].
+    exists t, tt, t', tt. auto.
+  - intros s [h k]. exists ∅. intros x _.
+    change (lc_tm (tlete (tapp (open_value 0 (vfvar x) g) (vconst (cnat k)))
+                         (tapp (vbvar 0) (vfvar x)))).
+    rewrite open_rec_lc_value by assumption.
+    apply lc_lete_iff_body. split; [apply lc_app_iff_values; auto|].
+    exists ∅. intros y _. change (lc_tm (tapp (vfvar y) (vfvar x))). auto.
+  - intros. assumption.
+  - intros s [h k] s' [h' k'] t [] t' [] v v' _ Hnext Hr Hr'.
+    cbn [open_tm open_value snd] in Hr, Hr'.
+    rewrite !open_rec_lc_value in Hr, Hr' by assumption.
+    destruct (G k k' t t' v v' Hnext Hr Hr') as [b [u [u' [Hv [Hv' Hpub]]]]].
+    exists u, b, u', b. repeat split; assumption.
+Qed.
+
 Theorem state_client_NI h k s h' k' s' v v' :
   pub s = pub s' ->
   steps (client f g (vconst (cnat h)) (vconst (cnat k)) (encode_store s)) (tret v) ->
@@ -123,10 +156,8 @@ Theorem state_client_NI h k s h' k' s' v v' :
   public_result_agreement v v'.
 Proof.
   intros Hpub Run Run'.
-  apply client_results in Run as [w [RunF RunG]]; [|exact g_lc|constructor].
-  apply client_results in Run' as [w' [RunF' RunG']]; [|exact g_lc|constructor].
-  destruct (F h h' s s' w w' Hpub RunF RunF') as [t [t' [-> [-> Hnext]]]].
-  exact (G k k' t t' v v' Hnext RunG RunG').
+  destruct (client_realizes_effect s (h,k) s' (h',k') v v' Hpub Run Run')
+    as [u [b [u' [b' [Hv [Hv' [Heq Hu]]]]]]]. subst b'. exists b, u, u'. auto.
 Qed.
 
 Definition public_outputs (D : nat * nat * S -> Prop) (out : nat * bool) :=

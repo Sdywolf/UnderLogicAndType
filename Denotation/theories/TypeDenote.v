@@ -114,6 +114,14 @@ Definition wand_value_denote_gas_with
   (denote gas Σx (τx ↑)%cty (ret # 0)%core -∗[1]
    denote gas Σx τr ((ef ↑)%core ·ₜ # 0))%formula.
 
+(** The fresh result column is bound by [FForall]. The key is lifted past
+    this binder. The antecedent retains the full result relation at each
+    input of the relevant environment. *)
+Definition result_separation_formula (D X : lvset) (e : tm) : FormulaT :=
+  (∀. FResult[(⇑ₗ D)%lvar ⊢ (e ↑)%core ⇓ #ₗ 0] →
+      (over (@atom (qual_top_on (lvars_shift_from 0 X)))) ∗
+      (over (@atom (qual_top_on {[LVBound 0]}))))%formula.
+
 Reserved Notation "'⟦ty' τ '⟧[' Σ ',' gas ']' e"
   (at level 20, τ at level 200, Σ at level 200,
    gas at level 9, e at level 20,
@@ -174,6 +182,9 @@ Fixpoint ty_denote_gas
           (∀.
             FResult[(⇑ₗ (dom Σg))%lvar ⊢ (e ↑)%core ⇓ #ₗ 0] →
             □ (⟦ty (τ1 ↑)%cty ⟧[Σr, gas'] (ret # 0)%core))%formula
+      | CTDot X inner => FFibVars X (⟦ty inner ⟧[Σ, gas'] e)
+      | CTResultSep X inner =>
+          (⟦ty inner ⟧[Σ, gas'] e ∧ result_separation_formula (dom Σg) X e)%formula
     end
     end))%formula
 where "'⟦ty' τ '⟧[' Σ ',' gas ']' e" := (ty_denote_gas gas Σ τ e).
