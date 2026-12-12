@@ -698,8 +698,16 @@ comparison is an ordinary CoreLang computation.
 `StableListSort.sort_run` accounts for insertion into the sorted tail,
 including ties and duplicate elements. `notify_projection` proves that
 projecting before or after sorting by a projected comparator gives the
-same ordered list. The positive target-directed rule uses this property
-for any certified payload comparator. The negative rule accepts two
+same ordered list. The checked client passes the result of the sorting call to the projection
+through an ordinary let. The input contract `attach_columns` describes
+how paired input streams represent rows. The existing runtime fuses
+attachment and sorting. `sorted_rows` consumes the attachment proof
+and a supplied comparator contract. `project_list` and `return_list`
+compose with any inferred list result. Projection through a sort on
+payloads reduces to the public column via `sorted_projection` and
+`attach_projection`. A second client supplies a constant identifier
+stream, a lexical comparison and two projections. The identity-let
+regression checks the original public result through an extra binding. The negative rule accepts two
 proposed input rows, checks membership and public agreement, and replays
 both outputs using the proved operational semantics. Swapping identifiers
 0 and 1 while keeping public records (0,[]) and (1,[]) in their original
@@ -708,13 +716,8 @@ input twice produces Unknown. `ReviewerNotifications.public_observations`
 and `private_observations` give both source correspondences for arbitrary
 lists. `all_notifications` proves injectivity of the full observation.
 
-In one Rocq 9.1.1 run, elaboration and verdict reduction took 0.033 and
-0.003 s for N5 and 0.061 and 0.005 s for N6. Total mode returned Unknown
-for N5 and Refuted for N6. The sorting semantics, projection, verdict
-equalities, both source correspondences and observation injectivity are
-closed under the global context. The world-level positive rule inherits
-proof irrelevance. Construction of an admissible negative world also
-uses the repository's functional and propositional extensionality.
+The completed checks verify N5 and refute N6. Total mode returns Unknown
+for N5 and Refuted for N6. The repeated-input control yields Unknown.
 
 ### Quantified verification conditions and certificate reconstruction
 
