@@ -1,6 +1,6 @@
 From ContextTyping Require Import SortChecking IntegerChecking ObservationTyping SynthesisObservations.
 From ContextTypingExamples Require Import FirstOrderNI.
-From CoreLang Require Import PackedComparisons PackedList StableListSort IndexedList IntegerExpressions NatIteration Instantiation InstantiationProps Sugar.
+From CoreLang Require Import PackedComparisons PackedList StableListSort IndexedList IntegerExpressions NatIteration LocallyNamelessProps Instantiation InstantiationProps Sugar.
 From ContextTypeLanguage Require Import Syntax.
 From ContextBase Require Import BaseTactics.
 From Stdlib Require Import List ZArith Lia.
@@ -31,6 +31,15 @@ Definition right_rows : list Reviews.review := [(1%Z,a);(0%Z,b)].
 #[local] Instance swap_inputs : IntegerProbe environment public :=
   {| probe_integer_left := probe left_rows; probe_integer_right := probe right_rows |}.
 Example public_sort_checked : check_security_type CompletedExecutions environment safe target = Verified.
+Proof. reflexivity. Qed.
+Example identity_let : check_security_type CompletedExecutions environment
+  (tlete safe (tret (vbvar 0))) target = Verified.
+Proof. reflexivity. Qed.
+(** This client sorts by an independent lexical contract, supplies
+    a constant identifier stream and projects a second time. *)
+Definition second_client := tlete (sort_client (by_payload lex) (vfvar pub) (vnat 0))
+  (tapp payloads (vbvar 0)).
+Example reuse_contracts : check_security_type CompletedExecutions environment second_client target = Verified.
 Proof. reflexivity. Qed.
 Example private_sort_refuted : check_security_type CompletedExecutions environment leaking target = Refuted.
 Proof. reflexivity. Qed.
@@ -90,12 +99,22 @@ Lemma source_observations f {C : OrderContract f} cmp : sort_closed f ->
   steps (msubst (input rs) (client f)) (tret w) <->
   exists ps, image (Reviews.notify cmp rs) ps /\ w = vnat (public_list ps).
 Proof.
-  intros [Cl [Ci Cf]] O rs w. unfold client. rewrite sort_instantiate by exact Cl.
+  intros [Cl [Ci Cf]] O rs w.
   assert (S : closed_env (input rs)).
   { unfold input,closed_env; repeat apply map_Forall_insert_2; first [reflexivity|apply map_Forall_empty]. }
-  rewrite (msubst_fvar_lookup_closed _ pub _ S eq_refl),(msubst_fvar_lookup_closed _ priv _ S eq_refl).
-  change (sort_client f (vnat (public_list (map snd rs))) (vnat (list_code (map identifier rs)))) with (tapp (notifications f) (list_reader [public_list (map snd rs);list_code (map identifier rs)])).
-  rewrite (notifications_run _ Ci Cf _ _ w). unfold result,public_list at 1. rewrite code_items,attach_rows,(sort_rows_source _ _ O),payload_rows.
+  set (p := public_list (map snd rs)). set (h := list_code (map identifier rs)).
+  assert (run : runs_to (msubst (input rs) (client f)) (vnat (result order p h))).
+  { unfold client,sort_client. rewrite msubst_lete,msubst_tapp,instantiate_columns.
+    rewrite (msubst_fresh (input rs) (sort_rows f)) by
+      (change (dom (input rs) ∩ fv_value (sort_rows f) = ∅); rewrite Cl; set_solver).
+    rewrite (msubst_fvar_lookup_closed _ pub _ S eq_refl),(msubst_fvar_lookup_closed _ priv _ S eq_refl).
+    rewrite (msubst_fresh _ (tapp payloads (vbvar 0))) by (change (dom (input rs) ∩ (∅:aset) = ∅); set_solver).
+    pose proof (sort_run _ _ order_scope Ci Cf order_correct (items p) h) as sorted.
+    rewrite items_code in sorted. refine (let_runs_to _ _ _ _ _ sorted _).
+    - exists ∅; intros x _. cbn [open_one open_tm_inst open_tm_atom_inst open_value_inst open_tm open_value].
+      rewrite (open_rec_lc_value _ payload_scope). apply LC_app; [apply payload_scope|constructor].
+    - cbn [open_tm open_value]. rewrite (open_rec_lc_value _ payload_scope). apply payload_run. }
+  rewrite (run w). unfold result,p,h,public_list at 1. rewrite code_items,attach_rows,(sort_rows_source _ _ O),payload_rows.
   split; [intro E; eexists; split; [reflexivity|exact E]|intros [ps [<- E]]; exact E].
 Qed.
 Theorem public_observations rs w : steps (msubst (input rs) safe) (tret w) <->

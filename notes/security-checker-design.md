@@ -172,7 +172,7 @@ constructs Rocq proofs. It does not invoke an external solver.
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 17 (H1, H3, H4, H5, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, G7, N1, N2, N4, N5) |
+| Positive NI/GNI programs | 17 | 16 (H1, H3, H4, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, G7, N1, N2, N4, N5) |
 | Negative programs with validated counterexamples | 5 | 5 (G2, G5, H7, N3, N6) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
@@ -209,7 +209,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence.
+correspondence. H5 still lacks a direct checker verdict.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -607,34 +607,6 @@ The operational loop theorem, invariant induction, checker verdict and
 source correspondence are closed under the global context. The world
 typing proof uses inherited proof irrelevance.
 
-### H5 modular memoization
-
-`MemoTraversal.cache_checked` checks the open client in completed mode.
-It invokes the callback on zero to seed the cache, including for an empty
-request list. Each subsequent iteration compares the requested key with
-the cached key. A hit reuses the saved answer and private state. A miss
-calls the callback and saves the new answer and private state. The state
-retains all previous frames, so an arbitrary public index reads an
-answer from the actual ordered output. `all_answers` proves that agreement
-on these observations is equivalent to equality of the whole answer list
-at the shared public length.
-
-The modular premise says that every completed callback on key q returns
-g(q), for one shared function g. It permits partial, nondeterministic
-callbacks and different private states. `callback_binding` derives the
-checked contract from this premise. `source_observations` relates runs to
-the original memoization client in both directions. The program uses
-ordinary CoreLang applications and lets to evaluate the cache operations.
-`StateExpressions.reader_exact` proves the compilation of record
-expressions preserves every completed outcome.
-
-In one Rocq 9.1.1 run the verdict tactics took 0.120 s for the completed
-check, less than 0.001 s for total-mode Unknown, and 0.061 s for Unknown
-after removing the response contract. The six audited theorems covering
-expression evaluation, saving a frame, the verdict, callback binding,
-source observations and full-list equivalence are closed under the
-global context.
-
 ### G7 masked linked-list traversal
 
 The public fiber key is the traversal length. The private column contains
@@ -669,6 +641,53 @@ draw contract, relational induction, computed verdict, source and heap
 correspondences are closed under the global context. The world-level
 fiber typing theorem inherits proof irrelevance.
 
+### Quantified verification conditions and certificate reconstruction
+
+`QuantifiedVC.runs` translates returns, signed and natural draws, named
+lets, and path tests to formulas over two sets of integer variables.
+`runs_correct` proves equivalence with completed observations. `mix`
+requires a completed left execution and a completed right execution
+before requesting a fresh matching left execution. `agreement` compares
+the two existing observations. A successful proof of either formula
+enters the ordinary checker through `QuantifiedChecking`. Keys are the
+actual free columns of the target. Expressions include integer arithmetic,
+conditionals, numeric encodings and pair projections. Formulas include
+boolean operations, existential, universal and let binders.
+
+`symbolic_qual` embeds this fragment into a native qualifier by
+existentially projecting onto a declared support. `synthesized_choice`
+keeps the input columns and the result binder. `synth_choice_over`
+certifies that each completion satisfies the inferred refinement.
+`subtype_completed_over` weakens the refinement using a checked
+implication at identical support. An uninterpreted native predicate
+continues to require its own evidence.
+
+With Z3 on PATH in the Rocq toolchain, build the project and run:
+
+```bash
+python3 tools/check_quantified_vc.py ContextTypingExamples.QuantifiedObligations \
+  QuantifiedObligations.obligation --smt2 /tmp/match.smt2 --certificate /tmp/CheckedVC.v
+```
+
+The driver exports the named Rocq formula to SMT-LIB, checks the
+negation, and attempts proof reconstruction against the original formula
+after an unsat response. The generated file contains an ordinary
+`Certificate` instance and can be imported by a client of the checker.
+Loading the generated certificate changes the partial signed-shift check
+from Unknown to Verified. Negative secret inputs have no completed run.
+`Print Assumptions` reports no assumptions for the reconstructed instance.
+Rocq checks the original obligation even if the solver or serializer is
+wrong. A model of the negated VC produces Unknown for this proof request.
+A security refutation still requires a separate operational counterexample.
+
+For the successful partial shift, Z3 made one call and reconstruction
+succeeded. The invalid universal bound made one call and returned
+`invalid_vc`. The valid parity partition made one call and returned
+`proof_reconstruction_failed`. Its integer-division witness is outside
+the affine reconstruction heuristic. A zero solver budget returned
+`solver_timeout` before invoking Z3. These four integration probes are
+separate from the 22 program benchmarks.
+
 ### N5 and N6 ordered reviewer notifications
 
 Both clients assemble private reviewer IDs and complete public records
@@ -683,8 +702,16 @@ comparison is an ordinary CoreLang computation.
 `StableListSort.sort_run` accounts for insertion into the sorted tail,
 including ties and duplicate elements. `notify_projection` proves that
 projecting before or after sorting by a projected comparator gives the
-same ordered list. The positive target-directed rule uses this property
-for any certified payload comparator. The negative rule accepts two
+same ordered list. The checked client passes the result of the sorting call to the projection
+through an ordinary let. The input contract `attach_columns` describes
+how paired input streams represent rows. The existing runtime fuses
+attachment and sorting. `sorted_rows` consumes the attachment proof
+and a supplied comparator contract. `project_list` and `return_list`
+compose with any inferred list result. Projection through a sort on
+payloads reduces to the public column via `sorted_projection` and
+`attach_projection`. A second client supplies a constant identifier
+stream, a lexical comparison and two projections. The identity-let
+regression checks the original public result through an extra binding. The negative rule accepts two
 proposed input rows, checks membership and public agreement, and replays
 both outputs using the proved operational semantics. Swapping identifiers
 0 and 1 while keeping public records (0,[]) and (1,[]) in their original
@@ -693,10 +720,5 @@ input twice produces Unknown. `ReviewerNotifications.public_observations`
 and `private_observations` give both source correspondences for arbitrary
 lists. `all_notifications` proves injectivity of the full observation.
 
-In one Rocq 9.1.1 run, elaboration and verdict reduction took 0.033 and
-0.003 s for N5 and 0.061 and 0.005 s for N6. Total mode returned Unknown
-for N5 and Refuted for N6. The sorting semantics, projection, verdict
-equalities, both source correspondences and observation injectivity are
-closed under the global context. The world-level positive rule inherits
-proof irrelevance. Construction of an admissible negative world also
-uses the repository's functional and propositional extensionality.
+The completed checks verify N5 and refute N6. Total mode returns Unknown
+for N5 and Refuted for N6. The repeated-input control yields Unknown.
