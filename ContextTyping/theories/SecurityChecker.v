@@ -3,7 +3,9 @@
 From ContextTyping Require Export SymbolicQualifiers ListSeparation SortChecking RegisterChecking
   IterationContracts IntegerChoices StructuralSubtyping.
 From ContextTyping Require Import EffectChecking EffectInference CompletedChecking ProgramInference.
-From CoreLang Require Import IntegerExpressions ErasedInference Sugar.
+From CoreLang Require Import IntegerExpressions ErasedInference Sugar BasicTypingProps.
+From Denotation Require Import Context.
+From ContextTyping Require Import Typing.
 From ContextTypeLanguage Require Import Syntax.
 From Stdlib Require Import List.
 Import ListNotations QuantifiedVC.QuantifiedVC.
@@ -17,7 +19,11 @@ Class InferenceDomain (C : Type) := {
   {| inferred_type := context_ty; justifies := fun mode Γ e T => checked_judgment Γ e mode T |}.
 #[export] Instance relational_domain : InferenceDomain effect_context :=
   {| inferred_type := effect_type; justifies := fun mode C e T =>
-    mode = CompletedExecutions /\ effect_derivation (relational_bindings C) e T |}.
+    mode = CompletedExecutions /\
+    wf_ctx_under ∅ (ordinary_context C) /\
+    erase_effect <$> relational_bindings C = ctx_erasure_under ∅ (ordinary_context C) /\
+    tm_has_type (erase_ctx (ordinary_context C)) e (erase_effect T) /\
+    lc_tm e /\ effect_derivation (relational_bindings C) e T |}.
 Class Synthesis {C} {d : InferenceDomain C} mode (Γ : C) e :=
   inferred : option { T : inferred_type | justifies mode Γ e T }.
 #[export] Instance total_synthesis Γ e {s : OpenSynthesis Γ e} :
@@ -36,7 +42,17 @@ Ltac symbolic_synthesis G p :=
 #[export] Instance effect_synthesis C e : Synthesis CompletedExecutions C e.
 Proof.
   unfold Synthesis. destruct (infer_effect 128 (relational_bindings C) e) as [T|] eqn:E; [|exact None].
-  refine (Some (exist _ T _)); split; [reflexivity|exact (infer_effect_sound _ _ _ _ E)].
+  set (Γ := ordinary_context C).
+  destruct (context_wf_dec ∅ Γ) as [wf|]; [|exact None].
+  destruct (decide (erase_effect <$> relational_bindings C = ctx_erasure_under ∅ Γ))
+    as [agree|]; [|exact None].
+  destruct (decide (erased_term 128 (erase_ctx Γ) [] e = Some (erase_effect T)))
+    as [erased|]; [|exact None].
+  pose proof (proj2 (erased_inference_sound 128) _ _ _ erased) as typed.
+  refine (Some (exist _ T _)). split; [reflexivity|].
+  split; [unfold wf_ctx_under; now rewrite dom_empty_L|].
+  split; [exact agree|]. split; [exact typed|].
+  split; [exact (basic_typing_regular_tm _ _ _ typed)|exact (infer_effect_sound _ _ _ _ E)].
 Defined.
 #[export] Instance no_synthesis {C} {D : InferenceDomain C} mode (Γ : C) e : Synthesis mode Γ e | 100 := None.
 

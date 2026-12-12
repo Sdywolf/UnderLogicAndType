@@ -89,4 +89,31 @@ Example invalid_step_diagnostic : API.check_context_type CompletedExecutions
   PrivateLength.invalid_step PrivateLength.program PrivateLength.target =
   API.UnknownBecause API.RecursiveContractUnavailable.
 Proof. reflexivity. Qed.
+Definition empty_effects := public_nat_context CtxEmpty ∅ (fun _ _ _ => True).
+Definition select_first other := tmatch (vconst (cbool true)) (tret (vnat 0)) (tret other).
+Example incompatible_branches :
+  API.infer_context_type CompletedExecutions empty_effects (select_first (vconst cunit)) = None.
+Proof. reflexivity. Qed.
+Example dangling_branch :
+  API.infer_context_type CompletedExecutions empty_effects (select_first (vbvar 0)) = None.
+Proof. reflexivity. Qed.
+Example relational_only :
+  API.infer_context_type CompletedExecutions
+    (public_nat_context CtxEmpty {[arg := PublicNat]} (fun _ _ _ => True))
+    (tret (vfvar arg)) = None.
+Proof. reflexivity. Qed.
+Example unrelated_extra_binding :
+  API.infer_context_type CompletedExecutions
+    (public_nat_context CtxEmpty {[arg := PublicNat]} (fun _ _ _ => True))
+    (tret (vnat 0)) = None.
+Proof. reflexivity. Qed.
+Example duplicate_binding :
+  API.infer_context_type CompletedExecutions
+    (public_nat_context (CtxComma environment environment) {[arg := PublicNat]} (fun _ _ _ => True))
+    (tret (vnat 0)) = None.
+Proof. reflexivity. Qed.
+Example compatible_branches :
+  option_map (@proj1_sig _ _) (API.infer_context_type CompletedExecutions empty_effects
+    (select_first (vnat 1))) = Some (ExactNat 0).
+Proof. reflexivity. Qed.
 End CheckerAPI.
