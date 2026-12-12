@@ -154,6 +154,20 @@ Definition completed_fiber_separation Γ e L X :=
     res_fiber_from_projection m (lvars_fv L) key fiber ->
     completed_result_separation fiber (lvars_fv X) e /\
     forall s v, (fiber : WorldT) s -> tm_eval_in_store s e v -> exists n, v = vconst (cnat n).
+(** A precise output refinement records a range on the result slot.
+    Its lower bound is witnessed at every admissible store, even in
+    completed mode. Existence of a run at some other store cannot help. *)
+Definition describes_range (q : type_qualifier) r :=
+  LVBound 0 ∈ qual_vars q /\
+  forall (row : LStoreOn (V := value) (qual_vars q)) v,
+    (lso_store row : gmap logic_var value) !! LVBound 0 = Some v ->
+    (qual_prop q row <-> range_member r v).
+Definition completed_nat_precise Γ e q :=
+  context_typing_wf ∅ Γ e (precise_ty TNat q) /\
+  exists r, describes_range q r /\
+  forall (m : WfWorldT), m ⊨ ctx_denote_under ∅ Γ ->
+    forall s, (m : WorldT) s -> forall v, tm_eval_in_store s e v <-> range_member r v.
+
 Inductive checked_judgment : ctx -> tm -> checking_mode -> context_ty -> Prop :=
 | CheckedTotal Γ e T : has_context_type concrete_Φ ∅ Γ e T ->
     checked_judgment Γ e TotalCorrectness T
@@ -163,6 +177,8 @@ Inductive checked_judgment : ctx -> tm -> checking_mode -> context_ty -> Prop :=
     checked_judgment Γ e CompletedExecutions (CTDot X (CTPersist (CTOver TNat qual_top)))
 | CheckedCompletedOver Γ e q : completed_nat_over Γ e q ->
     checked_judgment Γ e CompletedExecutions (CTOver TNat q)
+| CheckedCompletedPrecise Γ e q : completed_nat_precise Γ e q ->
+    checked_judgment Γ e CompletedExecutions (precise_ty TNat q)
 | CheckedCompletedPersist Γ e : completed_nat_persistent Γ e ->
     checked_judgment Γ e CompletedExecutions (CTPersist (CTOver TNat qual_top))
 | CheckedCompletedFiber Γ e L X : completed_fiber_separation Γ e L X ->

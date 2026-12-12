@@ -1,5 +1,7 @@
 # Checking NI and GNI on open CoreLang terms
 
+The [checker guide](security-checker.md) describes the delivered interface and proof rules. The [evaluation](security-checker-evaluation.md) records the final dual-mode measurements. The sections below also retain earlier milestone timings.
+
 ## Baseline
 
 The starting revision of `noninterference` is
@@ -46,7 +48,7 @@ with exchange at a specified entire input when the key and public fiber
 identify that input. Otherwise it only gives a matching input in the same key
 class.
 
-For native types the proposed clauses are those of
+For native types the implemented clauses follow
 `ni-gni-context-types.tex` and `result-separation-gni.tex`. Both constructors
 preserve erasure and add X to the support at the depth of the surrounding
 type. Open and shift X at that depth, and recurse into the body at the
@@ -95,7 +97,7 @@ constructive reachability and cannot follow from a partial invariant.
 
 ## Proof boundary and evaluation
 
-The proposed judgments and algorithm above are design obligations.
+The implemented judgments and their proof boundaries are summarized below.
 `ObservationContexts.separated_result_iff` already identifies a nonempty,
 encoded two-column relation satisfying the separating context with row
 exchange. It is a resource-layer bridge. It does not provide a typing
@@ -123,7 +125,7 @@ or timing. Keep inherited regression results separate from this count.
 | `ResultSeparation.returned_key_refutes_separation` | Two admissible closed stores with different values for a returned key yield completed evaluations. Evaluation inversion excludes all matching runs at the first key. |
 | `Typing.CT_ResultSepUniform`, `UniformResultSeparation.uniform_result_separates` | A common completed value implies native result separation at any well-scoped key. The rule separately requires ordinary typing for termination and the inner refinement. |
 | `ProgramInference.check_context_type` | For a separation target, the checker can certify a uniform literal through lets and equal-result branches when it can establish the inner type. It can also open dependent arrow results, preserve their keys and use `ResultSeparationTyping.result_separation_subtype` to forget a separation constraint. |
-| `RelationalEffects.effect_let_sound` | Two independently completed state-passing calls can be composed under a relational precondition on initial states and arguments and a postcondition on both returned observations and final states. `H8StatePassing.client_realizes_effect` instantiates this rule on the CoreLang client. The effect evidence currently lives outside the bidirectional typing interface. |
+| `RelationalEffects.effect_let_sound` | Two independently completed state-passing calls can be composed under a relational precondition on initial states and arguments and a postcondition on both returned observations and final states. `H8StatePassing.client_realizes_effect` instantiates this rule on the CoreLang client. The unified API exposes this kind of evidence through the annotated-context judgment. |
 
 Two tests exercise the public checker on an open application. In
 `SeparatedApplication.check_named_key` an abstract callback supplies a
@@ -168,12 +170,12 @@ extensionality, proof irrelevance, classical excluded middle and
 constructive indefinite description. The native uniform-return checker
 constructs Rocq proofs. It does not invoke an external solver.
 
-### Benchmark status and remaining proofs
+### Full-target benchmark status
 
 | Evaluation group | Required | Established by the new checker on full benchmark targets |
 | --- | ---: | ---: |
-| Positive NI/GNI programs | 17 | 15 (H1, H3, H4, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, G7, N1, N2, N4) |
-| Negative programs with validated counterexamples | 5 | 4 (G2, G5, H7, N3) |
+| Positive NI/GNI programs | 17 | 17 (H1, H3, H4, H5, H6, H8 and H9 conditional; H2, G1, G3, G4, G6, G7, N1, N2, N4, N5) |
+| Negative programs with validated counterexamples | 5 | 5 (G2, G5, H7, N3, N6) |
 
 For G6 (ForEx p4_gni), `P4GNI.open_program_checked` calls
 `check_security_type CompletedExecutions environment program target`.
@@ -209,7 +211,7 @@ cells. This check has no SMT calls, callback assumptions or annotations.
 One Rocq `-time` run took 0.341 s to elaborate, prove and close the
 completed status and 0.008 s for the total-mode Unknown. Print Assumptions
 reports inherited proof irrelevance for the derivation and the heap
-correspondence. H5, N5 and N6 still lack a direct checker verdict.
+correspondence.
 
 For N3 (RedSoundRSE), `RedShift.full_observer_refuted` runs the same
 checker on an open recursive CoreLang loop. A public address reads one of
@@ -263,6 +265,28 @@ arguments, sets the bit and nondeterministically flips or keeps it. Both
 inputs remain symbolic. Branch coverage reconstructs both 0 and 1 at every
 completing input. Completed checking returned Verified (0.029 s). Total
 checking returned Unknown (0.006 s). No annotations or SMT calls are used.
+
+For §5.4, `FlipBit.precise_target` keeps the arrow and wand and uses the
+existing `precise_ty` intersection. Its predicate is membership in {0,1}
+at bound column 0 with padding at 1 and 2 for the low and high inputs.
+Opening each argument preserves the output slot. The completed rule
+`CheckedCompletedPrecise` checks ordinary well-formedness and requires
+an exact result set at **every** admissible store. `precise_row_iff`
+relates that set to the predicate on each agreeing input/output row.
+`precise_implies_separation` derives completed separation for any
+well-scoped observation key by transferring a run to the other store.
+
+The automatic rule handles fixed output ranges, including padding and
+opening, disjunctions of constant equalities, numerical leaves checked in both directions, and conditionals
+with a proved boolean guard and the same range on both branches.
+A guard must produce a result on each input. The ordinary completed
+separation rule also handles prefixes that might diverge, so it would
+be insufficient for this Under obligation. `divergent_prefix` and
+`missing_two` return Unknown. In `pooled_only`, at low 0, high 1 gives
+only 0 while high 0 gives only 1. `pooling_rejected` returns Unknown
+for that program. The unchanged G4 verifies in completed mode. Its
+precise target remains Unknown in total mode.
+
 G5 (`CoinAddition`) executes either signed addition or the unchanged public
 input. The candidate secrets are 0 and 1 at public 0. Two supplied coin
 choices guide replay. The checker independently excludes observation 1
@@ -278,8 +302,7 @@ proof and closing the status assertions in one Rocq 9.1.1 run.
 
 The native Dot proof now transports store-substituted inner denotations
 through nondeterministic lets. The checker instantiates dependent Dot
-keys at calls and introduces empty-key Dot. The general NI introduction
-rule for public fibers remains open.
+keys at calls and introduces empty-key Dot. Completed public-fiber agreement is established by the structural, contract, and VC rules described below.
 
 For total programs, `ProjectedResultProduct.native_separation_iff_product`
 equates the native separation formula with the Cartesian product of the
@@ -296,7 +319,7 @@ capability for a closed generator in a context with a symbolic secret.
 The executable completed-execution judgment covers separation of natural
 Over results and public-fiber agreement for persistent natural Over results. A successful check carries no general claim of
 inhabitation. In particular, the divergence regression is verified in
-completed mode and Unknown in total mode. The modal entry point currently
+completed mode and Unknown in total mode. The status projection
 returns Verified, Refuted or Unknown. For scalar NI, a deterministic symbolic
 result naming an input outside the public key gives a counterexample when
 the context contains ordinary unrestricted natural inputs joined by comma.
@@ -304,7 +327,7 @@ The constructed stores agree everywhere except the returned column. Both
 satisfy the entire context in one admissible world. The witness records the
 two completed reductions and different observations. The wrong-key Webstore
 regression exercises this check, and an out-of-scope key yields Unknown.
-Neither regression is an additional benchmark. The later milestones below cover higher-order state passing and a fragment of quantified integer matching. N6 remains the outstanding negative benchmark.
+Neither regression is an additional benchmark. The later milestones below cover higher-order state passing and a fragment of quantified integer matching. The N6 private-sort refutation is described in the sorting section.
 
 For G6, both `Print Assumptions P4GNI.program_derivation` and
 `Print Assumptions P4GNI.open_input_observations` report that the
@@ -426,8 +449,7 @@ two closures to related arguments produces related completed results.
 `EffectInference.infer_effect` synthesizes the result contract of each
 application, introduces the actual returned value at a fresh let binder,
 and continues on the opened body. Contract erasures must agree with the
-ordinary declarations. Matching currently uses equality of contract
-descriptors. The observer law converts a relation on *return values*
+ordinary declarations. Matching uses structural contract inclusion, with contravariant arrow domains and covariant results. The observer law converts a relation on *return values*
 into a defined public output; it has no program or execution premise.
 `effect_contract_arrow` introduces the curried contract from an existing
 `state_effect_contract` realized by the callback.
@@ -607,6 +629,45 @@ The operational loop theorem, invariant induction, checker verdict and
 source correspondence are closed under the global context. The world
 typing proof uses inherited proof irrelevance.
 
+### H5 modular memoization
+
+`MemoTraversal.component_checked` checks public data flow through the full
+open client. Its `history_pair` relates equal saved values and histories.
+`cache_checked` additionally checks the open iterator with a step contract
+on `cache_pair`. Stage zero is the uninitialized seed with empty tails and
+zero fields. Every positive stage requires saved = g(key). The generic
+`iteration_by_contract` rule checks the seed and the step's invariant
+type, then uses the same step closure at every iteration.
+
+`update_contract` discharges this contract for the actual update body.
+`answer_graph` uses the callback graph on the seed and on misses. On
+hits it transports the previous graph along key equality. The write
+retains the returned private state and the full history. `valid_loop_rows`
+supplies all the required bindings and `same_loop` proves equality after
+substitution with the original program. `wrong_cached_answer` rejects two
+copies of a stage-one entry holding 1 at key 0 for constant-zero g.
+Changing the step's codomain gives Unknown in `unpreserved_step`.
+It invokes the callback on zero to seed the cache, including for an empty
+request list. Each subsequent iteration compares the requested key with
+the cached key. A hit reuses the saved answer and private state. A miss
+calls the callback and saves the new answer and private state. The state
+retains all previous frames, so an arbitrary public index reads an
+answer from the actual ordered output. `all_answers` proves that agreement
+on these observations is equivalent to equality of the whole answer list
+at the shared public length.
+
+The modular premise says that every completed callback on key q returns
+g(q), for one shared function g. It permits partial, nondeterministic
+callbacks and different private states. `callback_binding` derives the
+checked contract from this premise. `source_observations` relates runs to
+the original memoization client in both directions. The program uses
+ordinary CoreLang applications and lets to evaluate the cache operations.
+`StateExpressions.reader_exact` proves the compilation of record
+expressions preserves every completed outcome.
+
+The [evaluation](security-checker-evaluation.md) measures the full
+client and the iterator invariant separately.
+
 ### G7 masked linked-list traversal
 
 The public fiber key is the traversal length. The private column contains
@@ -640,6 +701,51 @@ All four verdict tactics took less than 0.001 s. The XOR computation,
 draw contract, relational induction, computed verdict, source and heap
 correspondences are closed under the global context. The world-level
 fiber typing theorem inherits proof irrelevance.
+
+### N5 and N6 ordered reviewer notifications
+
+Both clients assemble private reviewer IDs and complete public records
+at runtime, perform stable insertion sort, and return the entire list of
+public payloads. A payload stores its signed paper ID and the ordered
+list of natural author IDs. The public comparator first compares paper
+IDs and breaks ties lexicographically on the author list. N5 lifts that
+comparator through the public projection. N6 compares signed reviewer
+IDs first and uses the public comparator on ties. Every cons and every
+comparison is an ordinary CoreLang computation.
+
+`StableListSort.sort_run` accounts for insertion into the sorted tail,
+including ties and duplicate elements. `notify_projection` proves that
+projecting before or after sorting by a projected comparator gives the
+same ordered list. The checked client passes the result of the sorting call to the projection
+through an ordinary let. The input contract `attach_columns` describes
+how paired input streams represent rows. The existing runtime fuses
+attachment and sorting. `sorted_rows` consumes the attachment proof
+and a supplied comparator contract. `project_list` and `return_list`
+compose with any inferred list result. Projection through a sort on
+payloads reduces to the public column via `sorted_projection` and
+`attach_projection`. A second client supplies a constant identifier
+stream, a lexical comparison and two projections. The identity-let
+regression checks the original public result through an extra binding. The negative rule accepts two
+proposed input rows, checks membership and public agreement, and replays
+both outputs using the proved operational semantics. Swapping identifiers
+0 and 1 while keeping public records (0,[]) and (1,[]) in their original
+order makes N6 notify them in the opposite order. Repeating the same
+input twice produces Unknown. `ReviewerNotifications.public_observations`
+and `private_observations` give both source correspondences for arbitrary
+lists. `all_notifications` proves injectivity of the full observation.
+
+For new clients use `sort_client cmp pub priv`, which expands to
+`tlete (tapp (sort_rows cmp) (columns pub priv)) (tapp payloads (vbvar 0))`.
+The earlier `tapp (notifications cmp) (cons_slot pub (cons_slot priv nil_reader))`
+wrapper has an operational specification in `notifications_run`, but the
+checker does not unfold arbitrary reader applications. It returns Unknown
+for that wrapper with either benchmark comparator. The independent
+[import regression](../ContextTyping/examples/CheckerOrderImport.v) checks
+that importing `SecurityChecker` registers the standard comparator
+contracts. Negative checks still need candidate rows from the caller.
+
+The completed checks verify N5 and refute N6. Total mode returns Unknown
+for N5 and Refuted for N6. The repeated-input control yields Unknown.
 
 ### Quantified verification conditions and certificate reconstruction
 

@@ -175,6 +175,7 @@ ContextTyping/theories/CompletedApplication.v
 ContextTyping/theories/CompletedChecking.v
 ContextTyping/theories/EffectChecking.v
 ContextTyping/theories/IntegerChecking.v
+ContextTyping/theories/PreciseCoverage.v
 ContextTyping/theories/IntegerChoices.v
 ContextTyping/theories/SynthesisObservations.v
 
@@ -214,15 +215,26 @@ ContextTyping/theories/RegisterChecking.v
 ContextTyping/examples/CounterInvariant.v
 CoreLang/theories/StateExpressions.v
 CoreLang/theories/RecordOperations.v
+ContextTyping/examples/MemoRecords.v
+ContextTyping/examples/MemoTraversal.v
 CoreLang/theories/RecursiveExpressions.v
 CoreLang/theories/BitOperations.v
 CoreLang/theories/PackedList.v
 CoreLang/theories/ListEmission.v
 ContextTyping/theories/ListSeparation.v
 ContextTyping/examples/MaskedTraversal.v
+CoreLang/theories/PackedComparisons.v
+CoreLang/theories/StableListSort.v
+ContextTyping/theories/SortChecking.v
+ContextTyping/examples/ReviewerNotifications.v
 ContextTyping/theories/QuantifiedVC.v
 ContextTyping/theories/QuantifiedChecking.v
 ContextTyping/theories/VCExport.v
 ContextTyping/examples/QuantifiedObligations.v
 ContextTyping/theories/SymbolicQualifiers.v
 ContextTyping/examples/SymbolicQualifierChecks.v
+ContextTyping/theories/StructuralSubtyping.v
+ContextTyping/theories/SecurityChecker.v
+ContextTyping/examples/CheckerAPI.v
+ContextTyping/examples/SharedMaskCheck.v
+ContextTyping/examples/CheckerOrderImport.v
