@@ -1,0 +1,112 @@
+# G1 与 G3 的双向检查
+
+给定开放的 CoreLang 项和分离目标，检查器要回答两个问题。在一个固定输入下，哪些整数能由一次执行返回？哪些输入必须共享这些结果？G1 的每个秘密输入都能产生任意整数。G3 则先固定公开自然数 `l`，同一 fiber 内每个秘密输入都恰好能产生大于等于 `l` 的整数。[讲义第 8、9 章](https://github.com/Sdywolf/UnderLogicAndType/blob/c8554685c205e7c475e3d0b64fd195536d857ef4/notes/higher-order-gni/HigherOrderGNI.pdf) · [Issue #31](https://github.com/Sdywolf/UnderLogicAndType/issues/31)
+
+## 期望类型给出比较范围
+
+记 `O = CTOver TNat qual_top`。整数 `z` 在 CoreLang 中表示为自然数值 `int_value z = vnat (encode_nat z)`。G1 的环境为 `high : O`，目标为 `CTResultSep {high} O`。G3 的环境为 `CtxComma (low : O) (high : O)`，目标为 `CTDot {low} (CTResultSep {high} O)`。这里集合中的名字表示自由逻辑变量。Dot 取输入 world 在公开列上的 fiber，保留 fiber 内原有的列间相关性。[G1 开放项与目标](../ContextTyping/examples/UnboundedInteger.v) · [G3 开放项与目标](../ContextTyping/examples/PublicMinimum.v)
+
+在每个满足环境的 world（G3 取其中一个非空公开 fiber）中，记 `F(a,z)` 表示存在一份秘密列投影为 `a` 的 store，使程序返回 `int_value z`。完成执行的分离要求 `F(a,u) ∧ F(b,v) → F(a,v)`，并检查每个返回值具有目标的基础类型。量词中的两个 key 都已有完成执行。整数规则采用一个更强的充分条件，对公开列相同的任意两行输入（G1 的公开列集为空），都在第一行对应的 store 上重建第二行的结果。全正确性另需证明每个 admissible store 上的必然终止。[completed_separation_mix](../Denotation/theories/ResultSeparation.v) · [completed_nat_separation 与 completed_fiber_separation](../ContextTyping/theories/CompletedChecking.v)
+
+## 从局部合成到局部检查
+
+讲义第 2.1–2.3 节以全正确性的非依赖片段为例。Var 合成变量的上下文类型，App 从函数类型取得定义域以检查实参，Conv 允许复用可转换的类型，Let 将右侧合成的类型带入主体。仅从这些规则取得的 `O` 看不出绑定的整数和返回值之间的等式。第 5 章的 `infer_coverage` 跳过 let 的右侧，在两支之间用双向包含比较已推断的范围。G1 的主体使用刚抽到的整数，G3 的范围还随公开输入改变。这两处需要记录**绑定值与返回值的关系**。入口 `check_choice_separation` 从 `choice_term p` 和期望目标选择全局或 fiber 规则，再检查环境及目标良构性、擦除类型、整数环境和作用域。抽样变量须新鲜，绑定后的主体须在扩展的作用域下有定义。[ProgramInference.bidirectional](../ContextTyping/theories/ProgramInference.v) · [infer_coverage](../ContextTyping/theories/BranchCoverage.v) · [整数检查规则](../ContextTyping/theories/IntegerChoices.v)
+
+对一行 `r : atom → Z`，`synth_point p = Some e` 自下而上给出一个确定性整数表达式。`candidate r p` 提议一个结果谓词 `Q : Z → Prop`，随后 `derive_choice_range` 构造 `ChoiceRanges.checks r p Q`。这个判断的输入包含期望的精确像 `Q`，可单独用于子项。`Q` 是 Rocq 中描述整数集合的谓词，其有效性由下列局部规则证明。[ChoiceRanges](../ContextTyping/theories/IntegerChoices.v)
+
+| 子项 | 合成的信息 | 下传的要求或产生的 VC |
+| --- | --- | --- |
+| `Emit e` 与 `Block` | 前者给出 `e`，候选为单点。后者候选为空集。 | `CheckEmit` 检查 `Q(z) ↔ z = integer_denote r e`。`CheckBlock` 检查 `∀ z, ¬ Q(z)`。 |
+| `WhenLess a b t f` | 若两支均合成确定性表达式 `u,v`，候选为 `IIfLess a b u v` 的单点像。其余情况由第一支提议共同的范围。 | `CheckWhen` 把同一 `Q` 传给两支，在 `a < b` 下检查 `t`，在 `b ≤ a` 下检查 `f`。 |
+| `BindChoice x (NaturalInput a) body` | 右侧只有一个值 `m = Z.of_nat (encode_nat (operand_denote r a))`，在 `r[x ↦ m]` 中取得主体候选。 | `CheckInput` 在更新后的行中检查主体，期望仍为 `Q`。 |
+| `BindChoice x src body` 的抽样 | `source_allows` 给出允许的抽样。主体合成一个表达式 `e`，写 `f(d) = integer_denote (r[x ↦ d]) e`。有符号抽样提议全集，自然数抽样在合成成功时提议 `z ≥ f(0)`。 | `CheckDraw` 对所有合法 `d` 证明 `Q(f(d))`，并对每个满足 `Q(z)` 的 `z` 给出合法 `d` 且证明 `f(d) = z`。 |
+
+算术子项用已有的操作语义组合。变量从行中读取，字面量给出自身，`IAdd` 将两个整数操作数的值相加。`add_integer_run`、`less_integer_run` 分别给出带符号加法和比较结果。它们覆盖了相应 CoreLang 模板内部的 application，例如 `add_nat a b = tapp (iterate TNat a successor) b` 由 `iterate_correct` 和 `succ_run` 证明。`integer_term_runs` 组合这些结论，`if_test_exact` 将 guard 返回的布尔值交给所选分支。`source_exact` 说明 `op_natGen` 的所有自然数编码恰好覆盖整个有符号域，经过 `natural_integer` 转换的抽样恰好覆盖非负整数。`choice_term_exact` 用 let 的求值分解和 opening 引理，把这些局部结果连接到开放项的多步求值。该路径的 application 证据限于已有运行定理覆盖的模板。[IntegerExpressions](../CoreLang/theories/IntegerExpressions.v) · [IntegerOperations](../CoreLang/theories/IntegerOperations.v) · [NatIteration](../CoreLang/theories/NatIteration.v)
+
+讲义第 2.5 节的 `covers(e,R)` 在某个 store 有完成执行时才要求该 store 的完整结果集合为固定的 `R`。这里的 `checks r p Q` 要求在当前行上无条件精确，因而也必须为没有完成执行的行证明 `Q` 为空。它允许 `Q` 随行变化。提升到分离目标时，再由 `stable_on` 限制哪些行必须有相同范围。G3 使用这个差别让下界随公开列变化。这个充分条件可能拒绝在某些行从不返回、在其他行有完成执行的程序，即使它满足完成执行下的分离。
+
+## G1 与 G3 的逐项推导
+
+**G1 · 有符号平移**
+
+1. `DrawInteger draw addition` 中，抽样 `y` 可以取任意整数。`addition` 的两个操作数是 `IVar high` 和 `IVar draw`。在扩展的行中，加法合成 `f(y) = r(high) + y`。
+2. 抽样节点以全集为 `Q`。正向 VC 对每个 `y` 成立。反向 VC 给定任意 `z`，取 `y = z − r(high)`。代入后结果恰为 `z`，即使所需的 `y` 为负也合法。
+3. `Q` 独立于输入。局部精确像证明与空公开集上的稳定性一同交给 `ChoiceRanges.coverage`，得到 `choice_coverage_vc`。最终 `choice_separates` 给出原目标所需的 `completed_nat_separation`。[UnboundedInteger.shift](../ContextTyping/examples/UnboundedInteger.v)
+
+**G3 · 公开下界**
+
+1. 外层 `NaturalInput (IVar low)` 绑定 `minimum`。记其值为 `m`。若 store 中公开列是原始自然数 `vnat l`，则 `encode_nat (read_integer s low) = l`，故 `m = Z.of_nat l ≥ 0`。秘密列仍按带符号整数读取。[PublicMinimum.source_observations](../ContextTyping/examples/PublicMinimum.v)
+2. 对 `m < high` 的分支，抽样 `t ≥ 0`，主体合成 `f(t) = m + t`。在 `t = 0` 时得到候选下界 `m`。正向由 `t ≥ 0` 得 `m + t ≥ m`。反向给定 `z ≥ m`，取 `t = z − m ≥ 0`。
+3. 在 `high ≤ m` 的分支，外层 `CheckWhen` 传入同一个 `Q(z) ≡ z ≥ m`。两个 `IReturn` 分别合成抽样值 `x` 和绑定值 `m`，内层条件合成为 `if m < x then x else m`，即 `max(m,x)`。两个比较分支都保证返回值至少为 `m`。反向取 `x = z`，由 `z ≥ m ≥ 0` 知其合法。当 `z = m` 时比较走 else，仍返回 `z`。
+4. 令 `Qᵣ` 和 `Qₜ` 分别表示两行 `r,t` 上的结果谓词。公开列相等时，两行有相同的下界 `m`，故 `Qₜ(z) → Qᵣ(z)`。`ChoiceRanges.fiber_coverage` 用这一稳定性导出 `fiber_coverage_vc`，再由 `choice_fiber_separates` 得原目标的 `completed_fiber_separation`。例如 `l = 3` 时可以在 `high = 2` 的右支抽到 8，也可以在 `high = 7` 的左支抽到 5，两条执行均返回 8。[PublicMinimum.expression](../ContextTyping/examples/PublicMinimum.v)
+
+## VC 与证明边界
+
+`synth_point_exact` 证明合成表达式准确描述确定性主体的唯一结果。`checks_exact` 对局部推导作归纳，得到 `choice_outputs r p (int_value z) ↔ Q(z)`。正向确保所有完成结果落在候选内，反向确保其中每个值确实可达。求逆时 Ltac 依次尝试 `z`、`z − f(0)`、`f(0) − z` 作为见证，展开分支条件后用 Rocq 的等式推理和 `lia` 证明抽样约束与结果等式。稳定性证明只可利用公开集合中成员的跨行相等。`choice_world_results` 最后证明，对当前 world 的每份 store，整数行给出的结果恰好是开放项在该 store 上的完成结果。[局部证明、求解器与 world 桥接](../ContextTyping/theories/IntegerChoices.v)
+
+`shift_image` 和 `minimum_image` 直接调用 `derive_choice_range` 构造上述精确像的推导。`shift_separation` 和 `minimum_separation` 直接调用 `check_choice_separation`，在原环境和目标列上分别证明全局分离和 fiber 内分离。这四个证明的目标分别是局部 `checks` 和语义分离，均无需通过 `ModeChecking` 搜索。另有 `shift_verified` 和 `conditional_separation` 从统一入口检查两个开放项。这些正向证明独立于源程序的 `G1_GNI`、`G3_GNI`。[G1 推导](../ContextTyping/examples/UnboundedInteger.v) · [G3 推导](../ContextTyping/examples/PublicMinimum.v) · [源程序](../ContextTyping/examples/FirstOrderNI.v)
+
+### 和统一 API 的核对
+
+`SecurityChecker.inspect` 的合成部分给出 `synthesized_choice Γ p`，即带有 `runs false false p` 公式的原生 Over 类型。它的 support 包含环境中的自由列和结果列。对被选中的行和结果，`checked_runs` 证明运行公式成立当且仅当局部谓词 `Q` 成立。具体行上的这个等价没有将 Over 本身改成一个要求可达性的类型。
+
+`inspect` 还返回一个混合公式 `mix keys p`。在共享公开列且两次执行均完成的前提下，需要在第一行重建第二行的结果。`checked_mix` 用第二行的正向包含、公开稳定性及第一行的反向覆盖依次证明这个公式。G1 取空列，G3 取 `[low]`。两条测试分别检查实际合成类型、义务列表恰有这一个公式及其有效性。默认的分离检查直接使用同一局部证据，无需把这个公式交给外部求解器。另有秘密分支交换加法顺序和公开分支选择不同常数的测试。[公式解释与桥接](../ContextTyping/theories/QuantifiedVC.v) · [两个 API 报告与组合测试](../ContextTyping/examples/ChoiceRangeComposition.v) · [公开条件](../ContextTyping/examples/PublicMinimum.v)
+
+### 负例和论文范围
+
+| 对照 | 可检查的结论 |
+| --- | --- |
+| G1 改为自然数抽样 | 可达范围收缩为 `z ≥ high`。例如 `high = 0` 可返回 0，`high = 1` 无法返回 0。 |
+| G3 去掉公开相等 | 下界随输入变化，例如 `m = 3` 可返回 3，`m = 5` 无法返回 3。`empty_public_coverage_fails` 反驳原程序的无条件跨行 VC。 |
+| G3 只把加法支改为有符号抽样 | 加法支可以返回 `m − 1`，同一公开输入的最大值支无法匹配。 |
+| G2 保留原有上界 `draw ≤ 9` | 两个输入的 `high` 为 10 和 11，均抽到 9，分别返回 19 和 20。第一行的每个完成结果都至多为 19。两种模式均有 `Refuted` 证据。 |
+
+前三个对照分别证明相应匹配 VC 为假，并检查统一入口的结果与 `Verified` 不同。判为 `Refuted` 还需要满足环境的反例 world 及缺失结果的证明，G2 的 `bounded_counterexample` 给出了这样的可检查数据。[ChoiceRangeControls](../ContextTyping/examples/ChoiceRangeControls.v) · [G2 反例](../ContextTyping/examples/UnboundedInteger.v)
+
+论文可声称，对 G1 和 G3 的原开放项，给定分离目标后，检查器能沿程序结构构造精确像证据，借助局部算术 VC 及公开稳定性证明完成执行的分离。目标中的秘密列、公开列和检查模式由调用者给定。自动抽样规则要求主体能合成为确定性表达式，候选选择和算术见证搜索都只覆盖部分程序。例如有符号抽样后返回常数时，全集候选不成立，使用单点像可以给出局部证据。讲义第 2 章的基本规则说明信息流向，第 8、9 章的跨行匹配在这里由局部 VC 实现。G1 与 G3 的完成执行模式为 `Verified`，全正确性仍为 `Unknown`。
+
+## 复现与结果
+
+使用仓库的 [Rocq 环境](../README.md)（本次为 Rocq 9.1.1 和 OCaml 4.14.2），在项目根目录运行。以下给出构建和聚焦两个回归模块的内核检查命令。全仓检查还将 `_CoqProject` 中的全部模块传给 `rocq check -silent`。
+
+```bash
+rocq makefile -f _CoqProject -o Makefile
+make -j5
+rocq check -silent $(awk '/^-R /' _CoqProject | xargs) \
+  ContextTypingExamples.ChoiceRangeComposition ContextTypingExamples.ChoiceRangeControls
+python3 -B -m unittest tools.test_evaluate_security
+python3 -B tools/evaluate_security.py --jobs 2 --output /tmp/ni31matrix.json
+python3 -B tools/evaluate_security.py --jobs 2 H5_invariant G4_precise
+```
+
+全仓 215 个模块构建和内核检查通过。评测工具的两个集成测试通过。22 个完整目标在完成执行模式得到 17 个 `Verified`、5 个 `Refuted`，全正确性模式得到 18 个 `Unknown`、4 个 `Refuted`。额外的 H5 不变式和 G4 精确范围目标均为 `Verified` / `Unknown`。下表给出本次两线程评测的语句 elaboration / 证明检查及闭合耗时（秒），不含整个文件的编译时间。
+
+| 原始目标 | CompletedExecutions | TotalCorrectness |
+| --- | --- | --- |
+| G1 | Verified 0.093 / 0.009 | Unknown 0.058 / 0.000 |
+| G2 | Refuted 0.066 / 0.141 | Refuted 0.142 / 0.124 |
+| G3 | Verified 0.042 / 0.024 | Unknown 0.002 / 0.000 |
+
+在已构建的环境中执行以下 Rocq 命令可以区分局部定理与 world 层证明的依赖。
+
+```coq
+From ContextTyping Require Import IntegerChoices QuantifiedVC.
+From ContextTypingExamples Require Import UnboundedInteger PublicMinimum ChoiceRangeComposition ChoiceRangeControls.
+Print Assumptions ChoiceRanges.synth_point_exact.
+Print Assumptions ChoiceRanges.checks_exact.
+Print Assumptions ChoiceRanges.coverage.
+Print Assumptions ChoiceRanges.fiber_coverage.
+Print Assumptions QuantifiedVC.checked_runs.
+Print Assumptions QuantifiedVC.checked_mix.
+Print Assumptions UnboundedInteger.shift_image.
+Print Assumptions PublicMinimum.minimum_image.
+Print Assumptions ChoiceRangeComposition.shift_obligation.
+Print Assumptions ChoiceRangeComposition.minimum_obligation.
+Print Assumptions ChoiceRangeControls.natural_shift_loses_coverage.
+Print Assumptions ChoiceRangeControls.empty_public_coverage_fails.
+Print Assumptions ChoiceRangeControls.signed_addition_coverage_fails.
+Print Assumptions UnboundedInteger.shift_separation.
+Print Assumptions PublicMinimum.minimum_separation.
+```
+
+局部定理、两条原始精确像证明和三条覆盖反证均报告 `Closed under the global context`。两个 API 报告的义务证明以及两条 world 层分离证明仅依赖已有的 `ProofIrrelevance.proof_irrelevance`。G2 的 world 反例沿用已有的证明无关性、函数外延性及命题外延性。本次未引入新的可信假设。

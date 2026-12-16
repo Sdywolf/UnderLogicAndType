@@ -19,6 +19,21 @@ Definition expression := BindChoice minimum (NaturalInput (IVar low))
       (Emit (IReturn (IVar draw))) (Emit (IReturn (IVar minimum)))))).
 Definition program := choice_term expression.
 
+(** Both branches must cover the same interval in each public fiber. *)
+Example minimum_image r : ChoiceRanges.checks r expression
+  (fun z => (Z.of_nat (encode_nat (r low)) <= z)%Z).
+Proof. derive_choice_range. Qed.
+
+Example minimum_separation :
+  completed_fiber_separation environment program {[LVFree low]} {[LVFree high]}.
+Proof. check_choice_separation. Qed.
+
+(** A public guard may instead select two different singleton images. *)
+Example public_choice :
+  fiber_coverage_vc {[low]} (WhenLess (IVar low) (ILit 0)
+    (Emit (IReturn (ILit 1))) (Emit (IReturn (ILit 2)))).
+Proof. check_choice_image. Qed.
+
 Example conditional_separation : check_security_type CompletedExecutions environment program target = Verified.
 Proof. reflexivity. Qed.
 Example total_mode_result : check_security_type TotalCorrectness environment program target = Unknown.

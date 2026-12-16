@@ -92,6 +92,26 @@ Proof. induction xs as [|x xs IH]; cbn [shared holds eval inputs lookup In]; [ta
 Definition mix keys p := Implies (And (shared keys) (And (runs false false p) (runs true true p))) (runs false true p).
 Definition agreement keys p := Implies (And (shared keys) (And (runs false false p) (runs true true p)))
   (Equal (Var (Output false)) (Var (Output true))).
+(** A checked local image characterizes each copy of the formula used in
+    symbolic synthesis. The same evidence suffices for the mixing VC
+    emitted by [inspect] when the image is stable on the public columns. *)
+Lemma checked_runs s side dest p Q :
+  ChoiceRanges.checks (inputs s side) p Q ->
+  (holds s (runs side dest p) <-> Q (observed s dest)).
+Proof. intro H. rewrite runs_correct. apply ChoiceRanges.checks_exact, H. Qed.
+
+Lemma checked_mix keys p image :
+  (forall r, ChoiceRanges.checks r p (image r)) ->
+  ChoiceRanges.stable_on (list_to_set keys) image ->
+  valid (mix keys p).
+Proof.
+  intros derive stable s. cbn [mix holds].
+  rewrite shared_correct, (checked_runs s true true p _ (derive _)),
+    (checked_runs s false true p _ (derive _)).
+  intros [agree [_ member]]. apply (stable (left s) (right s)); [|exact member].
+  intros x H. apply agree, list_elem_of_In. now apply elem_of_list_to_set in H.
+Qed.
+
 Lemma mix_sound keys p : valid (mix keys p) -> forall r t a b,
   (forall k, In k keys -> r k = t k) -> choice_outputs r p (int_value a) -> choice_outputs t p (int_value b) -> choice_outputs r p (int_value b).
 Proof. intros V r t a b K A B. specialize (V (rows r t a b)). cbn [mix holds] in V.

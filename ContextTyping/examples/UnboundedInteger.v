@@ -14,6 +14,14 @@ Definition addition := Emit (IAdd (IVar high) (IVar draw)).
 Definition shift := DrawInteger draw addition.
 Definition bounded := DrawInteger draw (WhenLess (ILit 9) (IVar draw) Block addition).
 
+(** Build the local derivation and lift it without invoking ModeChecking. *)
+Example shift_image r : ChoiceRanges.checks r shift (fun _ => True).
+Proof. derive_choice_range. Qed.
+
+Example shift_separation :
+  completed_nat_separation environment (choice_term shift) {[LVFree high]}.
+Proof. check_choice_separation. Qed.
+
 Example shift_verified : check_security_type CompletedExecutions environment (choice_term shift) target = Verified.
 Proof. reflexivity. Qed.
 #[local] Instance upper_bound_probe : DrawProbe environment {[LVFree high]} :=

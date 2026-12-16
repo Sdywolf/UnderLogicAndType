@@ -184,11 +184,6 @@ Ltac choice_tree p :=
   | Block => c
   end.
 
-Ltac reduce_choice p :=
-  let tree := choice_tree p in change p with tree in *;
-  cbn [choice_outputs source_continues integer_denote operand_denote] in *; unfold bind_integer in *;
-  repeat first [progress rewrite decide_True by reflexivity | progress rewrite decide_False by discriminate].
-
 Ltac arithmetic_paths :=
   repeat match goal with H : exists _, _ |- _ => destruct H end;
   repeat first [progress rewrite decide_True in * by reflexivity | progress rewrite decide_False in * by discriminate];
@@ -199,36 +194,9 @@ Ltac arithmetic_paths :=
   repeat match goal with H : int_value _ = int_value _ |- _ => apply int_value_inj in H end;
   first [contradiction | solve [f_equal; lia] | lia].
 
-(** Invert a unit-slope affine observation by subtracting its offset.
-    Candidates are rechecked in the full path formula, including guards.
-    Unsupported slopes or unprovable coverage leave the goal unresolved. *)
-Ltac match_integer_draw wanted :=
-  lazymatch goal with
-  | |- ex ?F =>
-    let at_zero := eval cbv beta in (F 0%Z) in
-    multimatch at_zero with context [int_value ?offset] =>
-      first [exists (wanted - offset)%Z; solve [arithmetic_paths]
-            |exists (offset - wanted)%Z; solve [arithmetic_paths]]
-    end
-  | _ => arithmetic_paths
-  end.
-
 Ltac choice_scope :=
   cbn [choice_scoped source_scoped integer_scoped operand_bound]; repeat split;
   first [integer_local_closure | apply (bool_decide_unpack _); vm_compute; reflexivity].
-
-Ltac solve_choice_coverage :=
-  lazymatch goal with |- choice_coverage_vc ?code =>
-    let z := fresh "output" in unfold choice_coverage_vc; intros ? ? z ?;
-    reduce_choice code; match_integer_draw z
-  end.
-
-#[export] Hint Extern 0 (ModeChecking CompletedExecutions ?G ?e ?T) =>
-  (lazymatch eval hnf in T with CTResultSep ?X _ =>
-    let p := open_constr:(_ : integer_choice) in unify e (choice_term p);
-    apply verified_answer, CheckedCompletedNat, (choice_separates G p X);
-    [integer_typing_wf|numeric_environment|choice_scope|solve_choice_coverage]
-  end) : typeclass_instances.
 
 Fixpoint sample_choice ρ p (draws : list Z) : option Z :=
   match p with
@@ -369,42 +337,193 @@ Ltac reduce_name_tests :=
       progress (change (@decide P d) with K; cbv beta iota)
   end.
 
-Ltac inspect_source_path H :=
-  lazymatch type of H with
-  | ex _ => let chosen := fresh "draw" in destruct H as [chosen H]; inspect_source_path H
-  | _ /\ _ => let allowed := fresh "allowed" in destruct H as [allowed H]; inspect_source_path H
-  | (match Z.ltb ?a ?b with true => _ | false => _ end) => destruct (Z.ltb_spec a b); inspect_source_path H
-  | int_value _ = int_value _ => apply int_value_inj in H
-  | False => contradiction
-  end.
-Ltac reconstruct_target_path wanted :=
-  lazymatch goal with
-  | |- (match Z.ltb ?a ?b with true => _ | false => _ end) => destruct (Z.ltb_spec a b); reconstruct_target_path wanted
-  | |- ex ?F =>
-      let at_zero := eval cbv beta in (F 0%Z) in
-      multimatch at_zero with context [int_value ?offset] =>
-        first [exists (wanted - offset)%Z; solve [split; arithmetic_paths]
-              |exists (offset - wanted)%Z; solve [split; arithmetic_paths]
-              |match_integer_draw wanted]
+(** Local exact images for completed integer choices. These are predicates
+    on signed observations in a single row, outside the object language. *)
+Module ChoiceRanges.
+
+(** Synthesize a deterministic observation for the continuation of a draw.
+    [integer_term_runs] supplies the exact operational interpretation of
+    the arithmetic applications in [Emit]; [if_test_exact] does the same
+    for the guard in [WhenLess], via [choice_term_exact]. *)
+Fixpoint synth_point p : option int_expr :=
+  match p with
+  | Emit e => Some e
+  | WhenLess a b yes no =>
+      match synth_point yes, synth_point no with
+      | Some u, Some v => Some (IIfLess a b u v)
+      | _, _ => None
       end
-  | _ => arithmetic_paths
+  | _ => None
   end.
 
-Ltac solve_fiber_coverage :=
-  lazymatch goal with |- fiber_coverage_vc ?L ?p =>
-    let r := fresh "r" in let t := fresh "t" in let z := fresh "result" in
-    let agree := fresh "public" in let H := fresh "source_path" in
-    intros r t z agree H; reduce_choice p; reduce_name_tests;
-    repeat multimatch type of H with context [t ?x] =>
-      let E := fresh in assert (E : r x = t x) by
-        (apply agree; apply (bool_decide_unpack _); vm_compute; reflexivity);
-      rewrite <- E in H; clear E end;
-    inspect_source_path H; reconstruct_target_path z
+Lemma synth_point_exact p e : synth_point p = Some e ->
+  forall r z, choice_outputs r p (int_value z) <-> z = integer_denote r e.
+Proof.
+  induction p as [a| |a b yes IHyes no IHno|x src body IH] in e |- *;
+    cbn [synth_point]; try discriminate.
+  - intros [= <-] r z. cbn [choice_outputs]. split; [apply int_value_inj|now intros ->].
+  - destruct (synth_point yes) as [u|] eqn:Ey; [|discriminate].
+    destruct (synth_point no) as [v|] eqn:En; [|discriminate].
+    intros [= <-] r z. cbn [choice_outputs integer_denote].
+    destruct (Z.ltb _ _); [apply IHyes|apply IHno]; reflexivity.
+Qed.
+
+(** The target supplies an expected image to both arms. An input let
+    specializes the row. A draw let consumes the synthesized continuation:
+    its first VC checks every allowed sample; its second constructs an
+    allowed inverse image for each requested output. *)
+Inductive checks (r : atom -> Z) : integer_choice -> (Z -> Prop) -> Prop :=
+| CheckEmit e Q :
+    (forall z, z = integer_denote r e <-> Q z) -> checks r (Emit e) Q
+| CheckBlock Q :
+    (forall z, ~ Q z) -> checks r Block Q
+| CheckWhen a b yes no Q :
+    ((operand_denote r a < operand_denote r b)%Z -> checks r yes Q) ->
+    ((operand_denote r b <= operand_denote r a)%Z -> checks r no Q) ->
+    checks r (WhenLess a b yes no) Q
+| CheckInput x a body Q :
+    checks (bind_integer r x (Z.of_nat (encode_nat (operand_denote r a)))) body Q ->
+    checks r (BindChoice x (NaturalInput a) body) Q
+| CheckDraw x src body e (Q : Z -> Prop) :
+    synth_point body = Some e ->
+    (forall d, source_allows r src d -> Q (integer_denote (bind_integer r x d) e)) ->
+    (forall z, Q z -> exists d, source_allows r src d /\ z = integer_denote (bind_integer r x d) e) ->
+    checks r (BindChoice x src body) Q.
+
+Theorem checks_exact r p Q : checks r p Q ->
+  forall z, choice_outputs r p (int_value z) <-> Q z.
+Proof.
+  induction 1 as [r e Q leaf|r Q empty|r a b yes no Q _ yes_exact _ no_exact
+      |r x a body Q _ input_exact|r x src body e Q point within covers];
+    intro z; cbn [choice_outputs].
+  - rewrite <- leaf. split; [apply int_value_inj|now intros ->].
+  - specialize (empty z). tauto.
+  - destruct (Z.ltb_spec (operand_denote r a) (operand_denote r b)); auto.
+  - exact (input_exact z).
+  - rewrite source_continues_iff. split.
+    + intros [d [allowed run]]. apply (synth_point_exact _ _ point) in run. rewrite run. auto.
+    + intro required. destruct (covers z required) as [d [allowed E]].
+      exists d. split; [exact allowed|now apply (synth_point_exact _ _ point)].
+Qed.
+
+(** Propose an image, then check it. Deterministic branches synthesize a
+    conditional singleton. Otherwise the first arm proposes a common image
+    and both arms must establish it under their own guard. For a natural draw,
+    the value at zero is a candidate lower bound, with both VCs still due.
+    Unsupported continuations cannot discharge [CheckDraw]. *)
+Fixpoint candidate r p : Z -> Prop :=
+  match p with
+  | Emit e => fun z => z = integer_denote r e
+  | Block => fun _ => False
+  | WhenLess a b yes no =>
+      match synth_point (WhenLess a b yes no) with
+      | Some e => fun z => z = integer_denote r e
+      | None => candidate r yes
+      end
+  | BindChoice x (NaturalInput a) body =>
+      candidate (bind_integer r x (Z.of_nat (encode_nat (operand_denote r a)))) body
+  | BindChoice x SignedDraw body => fun _ => True
+  | BindChoice x NaturalDraw body =>
+      match synth_point body with
+      | Some e => fun z => (integer_denote (bind_integer r x 0%Z) e <= z)%Z
+      | None => fun _ => False
+      end
   end.
+
+Definition stable_on (L : aset) (image : (atom -> Z) -> Z -> Prop) :=
+  forall r t z, (forall x, x ∈ L -> r x = t x) -> image t z -> image r z.
+
+Lemma fiber_coverage L p image :
+  (forall r, checks r p (image r)) -> stable_on L image -> fiber_coverage_vc L p.
+Proof.
+  intros derive stable r t z agree out. apply (checks_exact _ _ _ (derive r)).
+  apply (stable r t z agree), (checks_exact _ _ _ (derive t)), out.
+Qed.
+
+Lemma coverage p image :
+  (forall r, checks r p (image r)) -> stable_on ∅ image -> choice_coverage_vc p.
+Proof.
+  intros derive stable r t z out.
+  eapply (fiber_coverage ∅ _ _ derive stable r t z); [set_solver|exact out].
+Qed.
+
+End ChoiceRanges.
+
+Ltac simplify_choice_image :=
+  cbn [ChoiceRanges.candidate ChoiceRanges.synth_point source_allows
+       integer_denote operand_denote] in *;
+  (* A failed arithmetic VC must not backtrack over permutations of
+     the same decidable name comparisons. *)
+  unfold bind_integer in *; once reduce_name_tests.
+
+Ltac solve_choice_arithmetic :=
+  simplify_choice_image;
+  repeat match goal with
+  | |- context [Z.ltb ?a ?b] => destruct (Z.ltb_spec a b)
+  | H : context [Z.ltb ?a ?b] |- _ => destruct (Z.ltb_spec a b)
+  end; first [assumption | reflexivity | exact I | lia].
+
+Ltac check_choice_node :=
+  lazymatch goal with
+  | |- ChoiceRanges.checks _ (Emit _) _ =>
+      apply ChoiceRanges.CheckEmit; intro; solve_choice_arithmetic
+  | |- ChoiceRanges.checks _ Block _ =>
+      apply ChoiceRanges.CheckBlock; intro; solve_choice_arithmetic
+  | |- ChoiceRanges.checks _ (WhenLess _ _ _ _) _ =>
+      apply ChoiceRanges.CheckWhen; intro; check_choice_node
+  | |- ChoiceRanges.checks _ (BindChoice _ (NaturalInput _) _) _ =>
+      apply ChoiceRanges.CheckInput; check_choice_node
+  | |- ChoiceRanges.checks ?r (BindChoice ?x ?src ?body) ?Q =>
+      let point := eval cbn [ChoiceRanges.synth_point] in (ChoiceRanges.synth_point body) in
+      lazymatch point with Some ?e =>
+        apply (ChoiceRanges.CheckDraw r x src body e Q);
+        [reflexivity
+        |intros; solve_choice_arithmetic
+        |let z := fresh "result" in intros z ?;
+         let offset := constr:(integer_denote (bind_integer r x 0%Z) e) in
+         first [exists z; split; solve_choice_arithmetic
+               |exists (z - offset)%Z; split; solve_choice_arithmetic
+               |exists (offset - z)%Z; split; solve_choice_arithmetic]]
+      end
+  end.
+
+Ltac derive_choice_range :=
+  lazymatch goal with |- ChoiceRanges.checks _ ?p _ =>
+    let tree := choice_tree p in change p with tree
+  end; simplify_choice_image; check_choice_node.
+
+Ltac check_choice_image :=
+  lazymatch goal with
+  | |- choice_coverage_vc ?p =>
+      let tree := choice_tree p in
+      apply (ChoiceRanges.coverage tree (fun r => ChoiceRanges.candidate r tree))
+  | |- fiber_coverage_vc ?L ?p =>
+      let tree := choice_tree p in
+      apply (ChoiceRanges.fiber_coverage L tree (fun r => ChoiceRanges.candidate r tree))
+  end;
+  [intro; derive_choice_range
+  |let r := fresh "r" in let t := fresh "t" in
+   let public := fresh "public" in let member := fresh "member" in
+   intros r t ? public member; simplify_choice_image;
+   repeat multimatch type of member with context [t ?x] =>
+     let E := fresh "public_eq" in assert (E : r x = t x) by
+       (apply public; apply (bool_decide_unpack _); vm_compute; reflexivity);
+     rewrite <- E in member; clear E end;
+   solve_choice_arithmetic].
+
+Ltac check_choice_separation :=
+  lazymatch goal with
+  | |- completed_nat_separation ?G ?e ?X =>
+      let p := open_constr:(_ : integer_choice) in unify e (choice_term p);
+      apply (choice_separates G p X)
+  | |- completed_fiber_separation ?G ?e ?L ?X =>
+      let p := open_constr:(_ : integer_choice) in unify e (choice_term p);
+      apply (choice_fiber_separates G p L X)
+  end;
+  [integer_typing_wf|numeric_environment|choice_scope|check_choice_image].
 
 #[export] Hint Extern 0 (ModeChecking CompletedExecutions ?G ?e ?T) =>
-  (lazymatch eval hnf in T with CTDot ?L (CTResultSep ?X _) =>
-    let p := open_constr:(_ : integer_choice) in unify e (choice_term p);
-    apply verified_answer, CheckedCompletedFiber, (choice_fiber_separates G p L X);
-    [integer_typing_wf|numeric_environment|choice_scope|solve_fiber_coverage]
-  end) : typeclass_instances.
+  (lazymatch eval hnf in T with
+   | CTResultSep _ _ => apply verified_answer, CheckedCompletedNat
+   | CTDot _ (CTResultSep _ _) => apply verified_answer, CheckedCompletedFiber
+   end; check_choice_separation) : typeclass_instances.
