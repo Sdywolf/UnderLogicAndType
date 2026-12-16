@@ -1,7 +1,7 @@
 From ContextTyping Require Import SecurityChecker CompletedChecking.
 From ContextTypingExamples Require Import UnboundedInteger PublicMinimum.
 From ContextTypeLanguage Require Import Syntax.
-From Stdlib Require Import List ZArith.
+From Stdlib Require Import List ZArith Lia.
 Import ListNotations QuantifiedVC.QuantifiedVC.
 
 Module ChoiceRangeComposition.
@@ -50,4 +50,89 @@ Example secret_branch :
   choice_coverage_vc (WhenLess (IVar G1.high) (ILit 0) G1.shift
     (DrawInteger G1.draw (Emit (IAdd (IVar G1.draw) (IVar G1.high))))).
 Proof. check_choice_image. Qed.
+
+(** The draw is unused. Each row's only output is the returned input. *)
+Definition discard_draw src returned :=
+  BindChoice G3.draw src (Emit (IReturn (IVar returned))).
+
+Example discarded_signed_image r :
+  ChoiceRanges.checks r (discard_draw SignedDraw G3.low) (fun z => z = r G3.low).
+Proof. derive_choice_range. Qed.
+
+Example discarded_signed_verified :
+  API.verdict CompletedExecutions G3.environment
+    (choice_term (discard_draw SignedDraw G3.low)) G3.target = Verified.
+Proof. reflexivity. Qed.
+
+Example discarded_natural_verified :
+  API.verdict CompletedExecutions G3.environment
+    (choice_term (discard_draw NaturalDraw G3.low)) G3.target = Verified.
+Proof. reflexivity. Qed.
+
+(** Occurrence in a guard alone need not change the output. *)
+Definition same_result := Emit (IReturn (IVar G3.low)).
+Example redundant_draw_guard :
+  API.verdict CompletedExecutions G3.environment
+    (choice_term (DrawInteger G3.draw
+      (WhenLess (ILit 2) (IVar G3.draw) same_result same_result))) G3.target = Verified.
+Proof. reflexivity. Qed.
+
+Example discarded_secret_result :
+  API.verdict CompletedExecutions G3.environment
+    (choice_term (discard_draw SignedDraw G3.high)) G3.target <> Verified.
+Proof. discriminate. Qed.
+
+(** The guard selects between all integers and the singleton {1}. *)
+Definition guarded_shift guard :=
+  WhenLess (IVar guard) (ILit 0)
+    (DrawInteger G3.draw (Emit (IAdd (IVar G3.high) (IVar G3.draw))))
+    (Emit (IReturn (ILit 1))).
+
+Example public_guard_image r :
+  ChoiceRanges.checks r (guarded_shift G3.low)
+    (fun z => if Z.ltb (r G3.low) 0 then True else z = 1%Z).
+Proof. derive_choice_range. Qed.
+
+Example public_guard_verified :
+  API.verdict CompletedExecutions G3.environment
+    (choice_term (guarded_shift G3.low)) G3.target = Verified.
+Proof. reflexivity. Qed.
+
+Example secret_guard_different_ranges :
+  API.verdict CompletedExecutions G3.environment
+    (choice_term (guarded_shift G3.high)) G3.target <> Verified.
+Proof. discriminate. Qed.
+
+(** Samples above nine block. Every other integer is its own witness. *)
+Definition capped_draw := DrawInteger G1.draw
+  (WhenLess (ILit 9) (IVar G1.draw) Block (Emit (IReturn (IVar G1.draw)))).
+
+Example capped_draw_image r :
+  ChoiceRanges.checks r capped_draw (fun z => (z <= 9)%Z).
+Proof. derive_choice_range. Qed.
+
+Example capped_draw_verified :
+  API.verdict CompletedExecutions G1.environment (choice_term capped_draw) G1.target = Verified.
+Proof. reflexivity. Qed.
+
+(** Changing only the cap to the secret preserves the row derivation,
+    but invalidates the stability premise needed for separation. *)
+Definition secret_cap := DrawInteger G1.draw
+  (WhenLess (IVar G1.high) (IVar G1.draw) Block (Emit (IReturn (IVar G1.draw)))).
+
+Example secret_cap_image r :
+  ChoiceRanges.checks r secret_cap (fun z => (z <= r G1.high)%Z).
+Proof. derive_choice_range. Qed.
+
+Example secret_cap_unstable : ~ choice_coverage_vc secret_cap.
+Proof.
+  intro cover. specialize (cover (fun _ => 0%Z) (fun _ => 1%Z) 1%Z).
+  rewrite (ChoiceRanges.checks_exact _ _ _ (secret_cap_image _) _),
+          (ChoiceRanges.checks_exact _ _ _ (secret_cap_image _) _) in cover.
+  lia.
+Qed.
+
+Example secret_cap_rejected :
+  API.verdict CompletedExecutions G1.environment (choice_term secret_cap) G1.target <> Verified.
+Proof. discriminate. Qed.
 End ChoiceRangeComposition.

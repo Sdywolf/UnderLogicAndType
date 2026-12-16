@@ -17,9 +17,10 @@
 | 子项 | 合成的信息 | 下传的要求或产生的 VC |
 | --- | --- | --- |
 | `Emit e` 与 `Block` | 前者给出 `e`，候选为单点。后者候选为空集。 | `CheckEmit` 检查 `Q(z) ↔ z = integer_denote r e`。`CheckBlock` 检查 `∀ z, ¬ Q(z)`。 |
-| `WhenLess a b t f` | 若两支均合成确定性表达式 `u,v`，候选为 `IIfLess a b u v` 的单点像。其余情况由第一支提议共同的范围。 | `CheckWhen` 把同一 `Q` 传给两支，在 `a < b` 下检查 `t`，在 `b ≤ a` 下检查 `f`。 |
+| `WhenLess a b t f` | 若两支均合成确定性表达式 `u,v`，候选为 `IIfLess a b u v` 的单点像。其余情况先由第一支提议共同的范围。失败时再按条件选择各支自己的候选。 | `CheckWhen` 把同一 `Q` 传给两支，在 `a < b` 下检查 `t`，在 `b ≤ a` 下检查 `f`。 |
 | `BindChoice x (NaturalInput a) body` | 右侧只有一个值 `m = Z.of_nat (encode_nat (operand_denote r a))`，在 `r[x ↦ m]` 中取得主体候选。 | `CheckInput` 在更新后的行中检查主体，期望仍为 `Q`。 |
-| `BindChoice x src body` 的抽样 | `source_allows` 给出允许的抽样。主体合成一个表达式 `e`，写 `f(d) = integer_denote (r[x ↦ d]) e`。有符号抽样提议全集，自然数抽样在合成成功时提议 `z ≥ f(0)`。 | `CheckDraw` 对所有合法 `d` 证明 `Q(f(d))`，并对每个满足 `Q(z)` 的 `z` 给出合法 `d` 且证明 `f(d) = z`。 |
+| `BindChoice x src body` 的抽样 | `source_allows` 给出允许的抽样。主体合成一个表达式 `e`，写 `f(d) = integer_denote (r[x ↦ d]) e`。抽样名在表达式中自由出现时，有符号抽样提议全集，自然数抽样提议 `z ≥ f(0)`。未出现时提议单点 `z = f(0)`。 | `CheckDraw` 对所有合法 `d` 证明 `Q(f(d))`，并对每个满足 `Q(z)` 的 `z` 给出合法 `d` 且证明 `f(d) = z`。 |
+| 可能阻塞的抽样主体 | 固定合法样本 `d` 后，`B(d,z)` 表示主体能完成且返回 `z`。某个样本的像可以为空。 | `CheckDrawImage` 递归检查每个合法样本的主体精确像，证明 `B(d,z) → Q(z)`，又为每个 `Q(z)` 构造合法 `d` 和 `B(d,z)`。 |
 
 算术子项用已有的操作语义组合。变量从行中读取，字面量给出自身，`IAdd` 将两个整数操作数的值相加。`add_integer_run`、`less_integer_run` 分别给出带符号加法和比较结果。它们覆盖了相应 CoreLang 模板内部的 application，例如 `add_nat a b = tapp (iterate TNat a successor) b` 由 `iterate_correct` 和 `succ_run` 证明。`integer_term_runs` 组合这些结论，`if_test_exact` 将 guard 返回的布尔值交给所选分支。`source_exact` 说明 `op_natGen` 的所有自然数编码恰好覆盖整个有符号域，经过 `natural_integer` 转换的抽样恰好覆盖非负整数。`choice_term_exact` 用 let 的求值分解和 opening 引理，把这些局部结果连接到开放项的多步求值。该路径的 application 证据限于已有运行定理覆盖的模板。[IntegerExpressions](../CoreLang/theories/IntegerExpressions.v) · [IntegerOperations](../CoreLang/theories/IntegerOperations.v) · [NatIteration](../CoreLang/theories/NatIteration.v)
 
@@ -42,7 +43,7 @@
 
 ## VC 与证明边界
 
-`synth_point_exact` 证明合成表达式准确描述确定性主体的唯一结果。`checks_exact` 对局部推导作归纳，得到 `choice_outputs r p (int_value z) ↔ Q(z)`。正向确保所有完成结果落在候选内，反向确保其中每个值确实可达。求逆时 Ltac 依次尝试 `z`、`z − f(0)`、`f(0) − z` 作为见证，展开分支条件后用 Rocq 的等式推理和 `lia` 证明抽样约束与结果等式。稳定性证明只可利用公开集合中成员的跨行相等。`choice_world_results` 最后证明，对当前 world 的每份 store，整数行给出的结果恰好是开放项在该 store 上的完成结果。[局部证明、求解器与 world 桥接](../ContextTyping/theories/IntegerChoices.v)
+`synth_point_exact` 证明合成表达式准确描述确定性主体的唯一结果。`checks_exact` 对局部推导作归纳，得到 `choice_outputs r p (int_value z) ↔ Q(z)`。正向确保所有完成结果落在候选内，反向确保其中每个值确实可达。对合成为确定性表达式的主体，求逆时 Ltac 依次尝试 `z`、`z − f(0)`、`f(0) − z` 作为见证，展开分支条件后用 Rocq 的等式推理和 `lia` 证明抽样约束与结果等式。稳定性证明只可利用公开集合中成员的跨行相等。`choice_world_results` 最后证明，对当前 world 的每份 store，整数行给出的结果恰好是开放项在该 store 上的完成结果。[局部证明、求解器与 world 桥接](../ContextTyping/theories/IntegerChoices.v)
 
 `shift_image` 和 `minimum_image` 直接调用 `derive_choice_range` 构造上述精确像的推导。`shift_separation` 和 `minimum_separation` 直接调用 `check_choice_separation`，在原环境和目标列上分别证明全局分离和 fiber 内分离。这四个证明的目标分别是局部 `checks` 和语义分离，均无需通过 `ModeChecking` 搜索。另有 `shift_verified` 和 `conditional_separation` 从统一入口检查两个开放项。这些正向证明独立于源程序的 `G1_GNI`、`G3_GNI`。[G1 推导](../ContextTyping/examples/UnboundedInteger.v) · [G3 推导](../ContextTyping/examples/PublicMinimum.v) · [源程序](../ContextTyping/examples/FirstOrderNI.v)
 
@@ -51,6 +52,22 @@
 `SecurityChecker.inspect` 的合成部分给出 `synthesized_choice Γ p`，即带有 `runs false false p` 公式的原生 Over 类型。它的 support 包含环境中的自由列和结果列。对被选中的行和结果，`checked_runs` 证明运行公式成立当且仅当局部谓词 `Q` 成立。具体行上的这个等价没有将 Over 本身改成一个要求可达性的类型。
 
 `inspect` 还返回一个混合公式 `mix keys p`。在共享公开列且两次执行均完成的前提下，需要在第一行重建第二行的结果。`checked_mix` 用第二行的正向包含、公开稳定性及第一行的反向覆盖依次证明这个公式。G1 取空列，G3 取 `[low]`。两条测试分别检查实际合成类型、义务列表恰有这一个公式及其有效性。默认的分离检查直接使用同一局部证据，无需把这个公式交给外部求解器。另有秘密分支交换加法顺序和公开分支选择不同常数的测试。[公式解释与桥接](../ContextTyping/theories/QuantifiedVC.v) · [两个 API 报告与组合测试](../ContextTyping/examples/ChoiceRangeComposition.v) · [公开条件](../ContextTyping/examples/PublicMinimum.v)
+
+### 评审中的三个回归
+
+[评审及原始查询](https://github.com/Sdywolf/UnderLogicAndType/pull/33#pullrequestreview-6381099480) · [独立范围证明和统一入口断言](../ContextTyping/examples/ChoiceRangeComposition.v)
+
+在 Rocq 9.1.1 中对相同开放环境和目标调用 `SecurityChecker.verdict CompletedExecutions`。基线 `4fd0600` 的三项均为 `Verified`，首版 `f4c177d` 均为 `Unknown`，修复后三项均恢复为 `Verified`。对这三条查询改用 `TotalCorrectness` 时均得到 `Unknown`。
+
+| 查询 | 候选范围与见证 | 稳定性 |
+| --- | --- | --- |
+| `p` 丢弃样本，返回 low | 取 `z = f(0) = r(low)`。每个样本都返回该值，零在两个抽样域内都合法。 | 公开列相等即可。把返回值换成 high 后检查失败。 |
+| `q` 公开条件选分支 | 若 `r(low) < 0` 则可返回任意整数，见证是 `z − r(high)`。否则只能返回 1。 | 同一 fiber 的行选择同一支，因此允许两支范围不同。若按 high 选支则无法证明稳定性。G3 仍优先用共同范围。 |
+| `s` 大于 9 的抽样阻塞 | `B(d,z) ≡ d ≤ 9 ∧ z = d`，所以 `Q(z) ≡ z ≤ 9`。反向取 `d = z`。 | 固定上界与输入无关。若改为 high，仍能证明单行范围 `z ≤ r(high)`，但 `secret_cap_unstable` 证明两行之间的覆盖条件为假。 |
+
+`uses_sample` 只指导搜索。即使抽样值出现在条件中，两支也可能总是返回同一个值。`check_choice_image` 在前面的候选失败后，还会为可合成表达式的抽样尝试单点像，照常检查两个方向和稳定性。`redundant_draw_guard` 覆盖了这种情况。
+
+对于含有 `Block` 的主体，自动化用 `sample_choice (r[x ↦ d]) body [] = Some z` 提议 `B(d,z)`。返回 `None` 也可能因为后续抽样缺少样本，所以必须对每个合法 `d` 构造 `checks (r[x ↦ d]) body (B d)`，才可使用这个提议。`partial_candidate` 尝试以结果本身作为样本，取 `Q(z) ≡ source_allows r src z ∧ B(z,z)`。在 `s` 中这正好给出所求上界。在 G2 中返回值还加上 high，这个候选无法覆盖所有完成结果，原反例仍可核验。
 
 ### 负例和论文范围
 
@@ -63,7 +80,7 @@
 
 前三个对照分别证明相应匹配 VC 为假，并检查统一入口的结果与 `Verified` 不同。判为 `Refuted` 还需要满足环境的反例 world 及缺失结果的证明，G2 的 `bounded_counterexample` 给出了这样的可检查数据。[ChoiceRangeControls](../ContextTyping/examples/ChoiceRangeControls.v) · [G2 反例](../ContextTyping/examples/UnboundedInteger.v)
 
-论文可声称，对 G1 和 G3 的原开放项，给定分离目标后，检查器能沿程序结构构造精确像证据，借助局部算术 VC 及公开稳定性证明完成执行的分离。目标中的秘密列、公开列和检查模式由调用者给定。自动抽样规则要求主体能合成为确定性表达式，候选选择和算术见证搜索都只覆盖部分程序。例如有符号抽样后返回常数时，全集候选不成立，使用单点像可以给出局部证据。讲义第 2 章的基本规则说明信息流向，第 8、9 章的跨行匹配在这里由局部 VC 实现。G1 与 G3 的完成执行模式为 `Verified`，全正确性仍为 `Unknown`。
+论文可声称，对 G1 和 G3 的原开放项，给定分离目标后，检查器能沿程序结构构造精确像证据，借助局部算术 VC 及公开稳定性证明完成执行的分离。目标中的秘密列、公开列和检查模式由调用者给定。候选选择和算术见证搜索只覆盖部分程序。含阻塞的主体可能需要其他逆像，嵌套抽样也可能需要额外的局部证明。自动化失败时仍可显式提供满足双向 VC 的证据。讲义第 2 章的基本规则说明信息流向，第 8、9 章的跨行匹配在这里由局部 VC 实现。G1 与 G3 的完成执行模式为 `Verified`，全正确性仍为 `Unknown`。
 
 ## 复现与结果
 
@@ -75,17 +92,17 @@ make -j5
 rocq check -silent $(awk '/^-R /' _CoqProject | xargs) \
   ContextTypingExamples.ChoiceRangeComposition ContextTypingExamples.ChoiceRangeControls
 python3 -B -m unittest tools.test_evaluate_security
-python3 -B tools/evaluate_security.py --jobs 2 --output /tmp/ni31matrix.json
-python3 -B tools/evaluate_security.py --jobs 2 H5_invariant G4_precise
+python3 -B tools/evaluate_security.py --jobs 2 --output /tmp/ni33matrix.json
+python3 -B tools/evaluate_security.py --jobs 2 H5_invariant G4_precise --output /tmp/ni33extras.json
 ```
 
 全仓 215 个模块构建和内核检查通过。评测工具的两个集成测试通过。22 个完整目标在完成执行模式得到 17 个 `Verified`、5 个 `Refuted`，全正确性模式得到 18 个 `Unknown`、4 个 `Refuted`。额外的 H5 不变式和 G4 精确范围目标均为 `Verified` / `Unknown`。下表给出本次两线程评测的语句 elaboration / 证明检查及闭合耗时（秒），不含整个文件的编译时间。
 
 | 原始目标 | CompletedExecutions | TotalCorrectness |
 | --- | --- | --- |
-| G1 | Verified 0.093 / 0.009 | Unknown 0.058 / 0.000 |
-| G2 | Refuted 0.066 / 0.141 | Refuted 0.142 / 0.124 |
-| G3 | Verified 0.042 / 0.024 | Unknown 0.002 / 0.000 |
+| G1 | Verified 0.015 / 0.010 | Unknown 0.053 / 0.000 |
+| G2 | Refuted 0.237 / 0.055 | Refuted 0.144 / 0.103 |
+| G3 | Verified 0.069 / 0.116 | Unknown 0.002 / 0.000 |
 
 在已构建的环境中执行以下 Rocq 命令可以区分局部定理与 world 层证明的依赖。
 
@@ -107,6 +124,11 @@ Print Assumptions ChoiceRangeControls.empty_public_coverage_fails.
 Print Assumptions ChoiceRangeControls.signed_addition_coverage_fails.
 Print Assumptions UnboundedInteger.shift_separation.
 Print Assumptions PublicMinimum.minimum_separation.
+Print Assumptions ChoiceRangeComposition.discarded_signed_image.
+Print Assumptions ChoiceRangeComposition.public_guard_image.
+Print Assumptions ChoiceRangeComposition.capped_draw_image.
+Print Assumptions ChoiceRangeComposition.secret_cap_image.
+Print Assumptions ChoiceRangeComposition.secret_cap_unstable.
 ```
 
-局部定理、两条原始精确像证明和三条覆盖反证均报告 `Closed under the global context`。两个 API 报告的义务证明以及两条 world 层分离证明仅依赖已有的 `ProofIrrelevance.proof_irrelevance`。G2 的 world 反例沿用已有的证明无关性、函数外延性及命题外延性。本次未引入新的可信假设。
+局部定理、原例和评审回归的精确像证明、四条覆盖反证均报告 `Closed under the global context`。两个 API 报告的义务证明以及两条 world 层分离证明仅依赖已有的 `ProofIrrelevance.proof_irrelevance`。G2 的 world 反例沿用已有的证明无关性、函数外延性及命题外延性。本次未引入新的可信假设。

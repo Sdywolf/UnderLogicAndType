@@ -383,14 +383,15 @@ extensionality dependencies of the persistent-context projection theorem.
 open CoreLang semantics for deterministic integer leaves, conditional
 branches, divergence and unbounded signed draws. Each draw executes
 `op_natGen`. The signed decoder covers every natural code. For positive
-separation checks, `ChoiceRanges.checks_exact` combines local checks on both sides of an
-image equivalence. At a draw, the continuation synthesizes an integer
-expression. A candidate inverse must be a legal sample and yield the
-requested result. The two guards of a conditional introduce separate
-arithmetic premises for the same expected image. This construction
-discharges the coverage premise using `ChoiceRanges.stable_on` for the
-public columns. [G1 and G3 derivations](compositional-integer-choices.md)
-give the two local proofs and their connection to the generated VC.
+separation checks, `ChoiceRanges.checks_exact` proves both directions
+of an image equivalence. When a continuation may block, each legal
+sample gets a checked image that can be empty. A witness must produce
+the requested result on a completing path. Unused draws can yield a
+singleton image. A conditional can either check a common image under
+both guards or select a different image per branch. Both strategies
+must establish `ChoiceRanges.stable_on` for the public columns.
+[G1 and G3 derivations](compositional-integer-choices.md) show the
+connection to the generated VC and the three regression cases.
 The negative rule replays two supplied draw sequences and separately
 proves that *every* draw at the first input
 misses the second observation. A draw leading to divergence contributes
