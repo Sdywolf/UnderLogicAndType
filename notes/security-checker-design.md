@@ -386,12 +386,16 @@ branches, divergence and unbounded signed draws. Each draw executes
 separation checks, `ChoiceRanges.checks_exact` proves both directions
 of an image equivalence. When a continuation may block, each legal
 sample gets a checked image that can be empty. A witness must produce
-the requested result on a completing path. Unused draws can yield a
-singleton image. A conditional can either check a common image under
-both guards or select a different image per branch. Both strategies
-must establish `ChoiceRanges.stable_on` for the public columns.
+the requested result on a completing path. For a translation on a
+potentially blocked path, the checker evaluates the return expression
+at sample zero to propose an offset. It checks the inverse sample
+against the draw domain, the original guards and the requested output.
+Unused draws can yield a singleton image. A conditional can check a
+common image under both guards or select a different image per branch.
+Both strategies must establish `ChoiceRanges.stable_on` for the public
+columns.
 [G1 and G3 derivations](compositional-integer-choices.md) show the
-connection to the generated VC and the three regression cases.
+connection to the generated VC and the review regressions.
 The negative rule replays two supplied draw sequences and separately
 proves that *every* draw at the first input
 misses the second observation. A draw leading to divergence contributes

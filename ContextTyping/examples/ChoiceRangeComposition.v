@@ -115,6 +115,57 @@ Example capped_draw_verified :
   API.verdict CompletedExecutions G1.environment (choice_term capped_draw) G1.target = Verified.
 Proof. reflexivity. Qed.
 
+(** The last successful signed sample is nine, which emits ten. *)
+Definition capped_successor := DrawInteger G1.draw
+  (WhenLess (ILit 9) (IVar G1.draw) Block (Emit (IAdd (IVar G1.draw) (ILit 1)))).
+
+Example capped_successor_image r :
+  ChoiceRanges.checks r capped_successor (fun z => (z <= 10)%Z).
+Proof. derive_choice_range. Qed.
+
+Example capped_successor_verified :
+  API.verdict CompletedExecutions G1.environment (choice_term capped_successor) G1.target = Verified.
+Proof. reflexivity. Qed.
+
+(** Zero blocks. Two is the first successful sample and emits five. *)
+Definition shifted_naturals := BindChoice G1.draw NaturalDraw
+  (WhenLess (ILit 1) (IVar G1.draw) (Emit (IAdd (ILit 3) (IVar G1.draw))) Block).
+
+Example shifted_naturals_image r :
+  ChoiceRanges.checks r shifted_naturals (fun z => (5 <= z)%Z).
+Proof. derive_choice_range. Qed.
+
+Example shifted_naturals_verified :
+  API.verdict CompletedExecutions G1.environment (choice_term shifted_naturals) G1.target = Verified.
+Proof. reflexivity. Qed.
+
+(** Both returning paths matter. A proposed inverse that takes the
+    other path must still reproduce the requested result. *)
+Definition split_shift := DrawInteger G1.draw
+  (WhenLess (ILit 9) (IVar G1.draw) Block
+    (WhenLess (IVar G1.draw) (ILit 0)
+      (Emit (IAdd (ILit (-1)) (IVar G1.draw)))
+      (Emit (IAdd (IVar G1.draw) (ILit 1))))).
+
+Example split_shift_image r :
+  ChoiceRanges.checks r split_shift (fun z => (z <= -2 \/ 1 <= z <= 10)%Z).
+Proof. derive_choice_range. Qed.
+
+(** With the same cap, a public translation preserves stability within
+    the fiber. A secret translation can change its upper endpoint. *)
+Definition shifted_cap k := DrawInteger G3.draw
+  (WhenLess (ILit 9) (IVar G3.draw) Block (Emit (IAdd (IVar k) (IVar G3.draw)))).
+
+Example public_shift_verified :
+  API.verdict CompletedExecutions G3.environment
+    (choice_term (shifted_cap G3.low)) G3.target = Verified.
+Proof. reflexivity. Qed.
+
+Example secret_shift_rejected :
+  API.verdict CompletedExecutions G3.environment
+    (choice_term (shifted_cap G3.high)) G3.target <> Verified.
+Proof. discriminate. Qed.
+
 (** Changing only the cap to the secret preserves the row derivation,
     but invalidates the stability premise needed for separation. *)
 Definition secret_cap := DrawInteger G1.draw

@@ -418,12 +418,28 @@ Proof.
       exists d. split; [exact allowed|now apply (body_exact d allowed z)].
 Qed.
 
-(** Running a deterministic continuation with the empty draw list composes its
-    guards and returned expression into an optional observation. Propose the
-    requested result itself as an inverse sample. [CheckDrawImage] must verify
-    the continuation and both image inclusions before using this proposal. *)
+(** Each returning path proposes an offset for inverting a translation of the
+    draw. Evaluate its expression with the draw bound to zero, ignoring guards
+    only while collecting proposals. Nested draws require further samples. *)
+Fixpoint return_offsets (r : atom -> Z) body : list Z :=
+  match body with
+  | Emit e => [integer_denote r e]
+  | WhenLess _ _ yes no => return_offsets r yes ++ return_offsets r no
+  | BindChoice y (NaturalInput a) b =>
+      return_offsets (bind_integer r y (Z.of_nat (encode_nat (operand_denote r a)))) b
+  | _ => []
+  end.
+
+(** Try the observation itself and its translations back by each offset.
+    Every witness must be allowed and produce [z] through the entire body. *)
 Definition partial_candidate r x src body (z : Z) : Prop :=
-  source_allows r src z /\ sample_choice (bind_integer r x z) body [] = Some z.
+  List.Exists (fun d => source_allows r src d /\
+    sample_choice (bind_integer r x d) body [] = Some z)
+    (z :: map (Z.sub z) (return_offsets (bind_integer r x 0%Z) body)).
+
+Lemma partial_candidate_witness r x src body z : partial_candidate r x src body z ->
+  exists d, source_allows r src d /\ sample_choice (bind_integer r x d) body [] = Some z.
+Proof. unfold partial_candidate. rewrite List.Exists_exists. firstorder. Qed.
 
 Definition uses_sample x e := bool_decide (x ∈ fv_tm (integer_term e)).
 
@@ -491,6 +507,8 @@ End ChoiceRanges.
 Ltac simplify_choice_image :=
   cbn [ChoiceRanges.candidate ChoiceRanges.candidate_with ChoiceRanges.synth_point] in *;
   unfold ChoiceRanges.partial_candidate in *;
+  cbn [ChoiceRanges.return_offsets app map] in *;
+  repeat rewrite List.Exists_cons in *; try rewrite List.Exists_nil in *;
   cbn [sample_choice source_allows integer_denote operand_denote] in *;
   repeat (
     let test := match goal with
@@ -509,8 +527,8 @@ Ltac solve_choice_arithmetic :=
   | |- context [Z.ltb ?a ?b] => destruct (Z.ltb_spec a b)
   | H : context [Z.ltb ?a ?b] |- _ => destruct (Z.ltb_spec a b)
   end;
-  repeat match goal with H : Some _ = Some _ |- _ => injection H as H end;
-  first [assumption | reflexivity | exact I | lia | solve [intuition congruence]].
+  repeat rewrite (inj_iff Some) in *;
+  first [assumption | reflexivity | exact I | lia | solve [intuition (congruence || lia)]].
 
 Ltac check_choice_node :=
   lazymatch goal with
@@ -538,7 +556,7 @@ Ltac check_choice_node :=
         apply (ChoiceRanges.CheckDrawImage r x src body B Q);
         [intros; check_choice_node
         |intros; solve_choice_arithmetic
-        |let z := fresh "result" in intros z ?; exists z; split; solve_choice_arithmetic]
+        |intros; apply ChoiceRanges.partial_candidate_witness; solve_choice_arithmetic]
       end
   end.
 
@@ -547,14 +565,10 @@ Ltac derive_choice_range :=
     let tree := choice_tree p in change p with tree
   end; simplify_choice_image; check_choice_node.
 
-Ltac check_choice_image_with propose :=
+Ltac check_choice_image_with tree image :=
   lazymatch goal with
-  | |- choice_coverage_vc ?p =>
-      let tree := choice_tree p in
-      apply (ChoiceRanges.coverage tree (fun r => propose r tree))
-  | |- fiber_coverage_vc ?L ?p =>
-      let tree := choice_tree p in
-      apply (ChoiceRanges.fiber_coverage L tree (fun r => propose r tree))
+  | |- choice_coverage_vc _ => apply (ChoiceRanges.coverage tree image)
+  | |- fiber_coverage_vc ?L _ => apply (ChoiceRanges.fiber_coverage L tree image)
   end;
   [intro; derive_choice_range
   |let r := fresh "r" in let t := fresh "t" in
@@ -566,11 +580,22 @@ Ltac check_choice_image_with propose :=
      rewrite <- E in member; clear E end;
    solve_choice_arithmetic].
 
+(** Guard and singleton policies can yield the same proposal, in particular
+    for partial draws. Avoid repeating a failed check of the same image. *)
 Ltac check_choice_image :=
-  first [check_choice_image_with ChoiceRanges.candidate
-        |check_choice_image_with (ChoiceRanges.candidate_with true ChoiceRanges.uses_sample)
-        (* A sample may occur in the syntax without affecting the result. *)
-        |check_choice_image_with (ChoiceRanges.candidate_with true (fun _ _ => false))].
+  let tree := lazymatch goal with
+    | |- choice_coverage_vc ?p => choice_tree p
+    | |- fiber_coverage_vc _ ?p => choice_tree p
+    end in
+  let propose policy :=
+    eval cbn [ChoiceRanges.candidate ChoiceRanges.candidate_with ChoiceRanges.synth_point]
+      in (fun r => policy r tree) in
+  let common := propose ChoiceRanges.candidate in
+  first [check_choice_image_with tree common
+        |let guarded := propose (ChoiceRanges.candidate_with true ChoiceRanges.uses_sample) in
+         first [tryif constr_eq common guarded then fail else check_choice_image_with tree guarded
+               |let single := propose (ChoiceRanges.candidate_with true (fun _ _ => false)) in
+                tryif constr_eq guarded single then fail else check_choice_image_with tree single]].
 
 Ltac check_choice_separation :=
   lazymatch goal with

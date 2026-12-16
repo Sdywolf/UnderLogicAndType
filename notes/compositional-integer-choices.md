@@ -67,7 +67,26 @@
 
 `uses_sample` 只指导搜索。即使抽样值出现在条件中，两支也可能总是返回同一个值。`check_choice_image` 在前面的候选失败后，还会为可合成表达式的抽样尝试单点像，照常检查两个方向和稳定性。`redundant_draw_guard` 覆盖了这种情况。
 
-对于含有 `Block` 的主体，自动化用 `sample_choice (r[x ↦ d]) body [] = Some z` 提议 `B(d,z)`。返回 `None` 也可能因为后续抽样缺少样本，所以必须对每个合法 `d` 构造 `checks (r[x ↦ d]) body (B d)`，才可使用这个提议。`partial_candidate` 尝试以结果本身作为样本，取 `Q(z) ≡ source_allows r src z ∧ B(z,z)`。在 `s` 中这正好给出所求上界。在 G2 中返回值还加上 high，这个候选无法覆盖所有完成结果，原反例仍可核验。
+对于含有 `Block` 的主体，自动化用 `sample_choice (r[x ↦ d]) body [] = Some z` 提议 `B(d,z)`。返回 `None` 也可能因为后续抽样缺少样本，所以必须对每个合法 `d` 构造 `checks (r[x ↦ d]) body (B d)`，才可使用这个提议。
+
+### 阻塞路径中的整数平移
+
+[后续评审](https://github.com/Sdywolf/UnderLogicAndType/pull/33#discussion_r4954418112) 将 `s` 中成功路径的返回值改为 `d + 1`。若只尝试 `d = z`，每个完成结果都会比目标大 1。在相同的 G1 开放环境和目标下，基线 `4fd0600` 的完成执行判定为 `Verified`，`63afdcc` 退化为 `Unknown`。
+
+`return_offsets` 将抽样变量暂时绑定到零，收集 `WhenLess` 两支中各个 `Emit` 表达式的值。它沿确定性输入绑定更新当前行，跳过 `Block` 和需要新样本的绑定。即使样本零在实际执行中会阻塞，也能从返回表达式取得平移量。对目标结果 `z`，`partial_candidate` 提议样本 `z` 以及每个偏移量 `c` 对应的 `z − c`。候选范围要求其中至少一个样本 `d` 满足 `source_allows r src d ∧ B(d,z)`，包括原程序从入口到返回值的全部分支条件。
+
+`partial_candidate_witness` 从上述条件提取合法见证。`CheckDrawImage` 还要求证明主体精确像、每个合法样本的完成结果均落在候选范围内，再由 `stable_on` 检查跨行稳定性。即使收集到不可达分支的偏移量，也必须通过这些检查。共同范围、按分支选取范围和单点像三种策略在阻塞例中会给出相同的候选。搜索在展开候选后比较它们，避免重复检查同一范围。[局部规则与自动化](../ContextTyping/theories/IntegerChoices.v)
+
+| [回归](../ContextTyping/examples/ChoiceRangeComposition.v) | 完成条件与输出 | 精确像与逆像 |
+| --- | --- | --- |
+| `capped_successor` | 有符号样本 `d ≤ 9` 时返回 `d + 1` | `z ≤ 10`，取 `d = z − 1`。边界 10 来自样本 9。 |
+| `shifted_naturals` | 自然数样本 `d > 1` 时返回 `3 + d` | `z ≥ 5`，取 `d = z − 3 ≥ 2`。样本零会阻塞。 |
+
+两例都直接用 `derive_choice_range` 证明精确像，并在统一入口得到 `Verified`。评审原例的 `TotalCorrectness` 仍为 `Unknown`。
+
+`split_shift_image` 还检查了需要两个不同逆像的情况。负样本返回 `d − 1`，从 0 到 9 的样本返回 `d + 1`。两个分支的并集为 `z ≤ −2 ∨ 1 ≤ z ≤ 10`。若不重新检查路径条件，就可能错误地把 −1 或 0 包含在内。
+
+`shifted_cap` 用同一个上界分别测试公开偏移和秘密偏移。前者在同一 fiber 内保持稳定。G2 的偏移量是秘密输入 high。即使可以对单行取 `d = z − high`，该行也只能产生 `z ≤ high + 9` 的结果。改变 high 会改变上界，原反例仍然成立。
 
 ### 负例和论文范围
 
@@ -80,7 +99,7 @@
 
 前三个对照分别证明相应匹配 VC 为假，并检查统一入口的结果与 `Verified` 不同。判为 `Refuted` 还需要满足环境的反例 world 及缺失结果的证明，G2 的 `bounded_counterexample` 给出了这样的可检查数据。[ChoiceRangeControls](../ContextTyping/examples/ChoiceRangeControls.v) · [G2 反例](../ContextTyping/examples/UnboundedInteger.v)
 
-论文可声称，对 G1 和 G3 的原开放项，给定分离目标后，检查器能沿程序结构构造精确像证据，借助局部算术 VC 及公开稳定性证明完成执行的分离。目标中的秘密列、公开列和检查模式由调用者给定。候选选择和算术见证搜索只覆盖部分程序。含阻塞的主体可能需要其他逆像，嵌套抽样也可能需要额外的局部证明。自动化失败时仍可显式提供满足双向 VC 的证据。讲义第 2 章的基本规则说明信息流向，第 8、9 章的跨行匹配在这里由局部 VC 实现。G1 与 G3 的完成执行模式为 `Verified`，全正确性仍为 `Unknown`。
+论文可声称，对 G1 和 G3 的原开放项，给定分离目标后，检查器能沿程序结构构造精确像证据，借助局部算术 VC 及公开稳定性证明完成执行的分离。目标中的秘密列、公开列和检查模式由调用者给定。候选选择和算术见证搜索只覆盖部分程序。需要除法等其他逆像的主体或嵌套抽样可能仍需额外的局部证明。自动化失败时仍可显式提供满足双向 VC 的证据。讲义第 2 章的基本规则说明信息流向，第 8、9 章的跨行匹配在这里由局部 VC 实现。G1 与 G3 的完成执行模式为 `Verified`，全正确性仍为 `Unknown`。
 
 ## 复现与结果
 
@@ -92,17 +111,17 @@ make -j5
 rocq check -silent $(awk '/^-R /' _CoqProject | xargs) \
   ContextTypingExamples.ChoiceRangeComposition ContextTypingExamples.ChoiceRangeControls
 python3 -B -m unittest tools.test_evaluate_security
-python3 -B tools/evaluate_security.py --jobs 2 --output /tmp/ni33matrix.json
-python3 -B tools/evaluate_security.py --jobs 2 H5_invariant G4_precise --output /tmp/ni33extras.json
+python3 -B tools/evaluate_security.py --jobs 2 --output /tmp/niAff33matrix.json
+python3 -B tools/evaluate_security.py --jobs 2 H5_invariant G4_precise --output /tmp/niAff33extras.json
 ```
 
 全仓 215 个模块构建和内核检查通过。评测工具的两个集成测试通过。22 个完整目标在完成执行模式得到 17 个 `Verified`、5 个 `Refuted`，全正确性模式得到 18 个 `Unknown`、4 个 `Refuted`。额外的 H5 不变式和 G4 精确范围目标均为 `Verified` / `Unknown`。下表给出本次两线程评测的语句 elaboration / 证明检查及闭合耗时（秒），不含整个文件的编译时间。
 
 | 原始目标 | CompletedExecutions | TotalCorrectness |
 | --- | --- | --- |
-| G1 | Verified 0.015 / 0.010 | Unknown 0.053 / 0.000 |
-| G2 | Refuted 0.237 / 0.055 | Refuted 0.144 / 0.103 |
-| G3 | Verified 0.069 / 0.116 | Unknown 0.002 / 0.000 |
+| G1 | Verified 0.044 / 0.011 | Unknown 0.144 / 0.000 |
+| G2 | Refuted 0.550 / 0.050 | Refuted 0.348 / 0.135 |
+| G3 | Verified 0.125 / 0.029 | Unknown 0.002 / 0.000 |
 
 在已构建的环境中执行以下 Rocq 命令可以区分局部定理与 world 层证明的依赖。
 
@@ -129,6 +148,10 @@ Print Assumptions ChoiceRangeComposition.public_guard_image.
 Print Assumptions ChoiceRangeComposition.capped_draw_image.
 Print Assumptions ChoiceRangeComposition.secret_cap_image.
 Print Assumptions ChoiceRangeComposition.secret_cap_unstable.
+Print Assumptions ChoiceRanges.partial_candidate_witness.
+Print Assumptions ChoiceRangeComposition.capped_successor_image.
+Print Assumptions ChoiceRangeComposition.shifted_naturals_image.
+Print Assumptions ChoiceRangeComposition.split_shift_image.
 ```
 
-局部定理、原例和评审回归的精确像证明、四条覆盖反证均报告 `Closed under the global context`。两个 API 报告的义务证明以及两条 world 层分离证明仅依赖已有的 `ProofIrrelevance.proof_irrelevance`。G2 的 world 反例沿用已有的证明无关性、函数外延性及命题外延性。本次未引入新的可信假设。
+局部定理（含 `partial_candidate_witness`）、原例和评审回归的精确像证明、四条覆盖反证均报告 `Closed under the global context`。两个 API 报告的义务证明以及两条 world 层分离证明仅依赖已有的 `ProofIrrelevance.proof_irrelevance`。G2 的 world 反例沿用已有的证明无关性、函数外延性及命题外延性。本次未引入新的可信假设。
