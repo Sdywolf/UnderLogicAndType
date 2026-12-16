@@ -75,7 +75,7 @@
 
 `return_offsets` 将抽样变量暂时绑定到零，收集 `WhenLess` 两支中各个 `Emit` 表达式的值。它沿确定性输入绑定更新当前行，跳过 `Block` 和需要新样本的绑定。即使样本零在实际执行中会阻塞，也能从返回表达式取得平移量。对目标结果 `z`，`partial_candidate` 提议样本 `z` 以及每个偏移量 `c` 对应的 `z − c`。候选范围要求其中至少一个样本 `d` 满足 `source_allows r src d ∧ B(d,z)`，包括原程序从入口到返回值的全部分支条件。
 
-`partial_candidate_witness` 从上述条件提取合法见证。`CheckDrawImage` 还要求证明主体精确像、每个合法样本的完成结果均落在候选范围内，再由 `stable_on` 检查跨行稳定性。即使收集到不可达分支的偏移量，也必须通过这些检查。共同范围、按分支选取范围和单点像三种策略在阻塞例中会给出相同的候选。搜索在展开候选后比较它们，避免重复检查同一范围。[局部规则与自动化](../ContextTyping/theories/IntegerChoices.v)
+`partial_candidate_witness` 从上述条件提取合法见证。`CheckDrawImage` 还要求证明主体精确像、每个合法样本的完成结果均落在候选范围内，再由 `stable_on` 检查跨行稳定性。即使收集到不可达分支的偏移量，也必须通过这些检查。共同范围、按分支选取范围、单点像和下文的不动点策略在这个阻塞例中会给出相同的候选。搜索在展开候选后比较它们，避免重复检查同一范围。[局部规则与自动化](../ContextTyping/theories/IntegerChoices.v)
 
 | [回归](../ContextTyping/examples/ChoiceRangeComposition.v) | 完成条件与输出 | 精确像与逆像 |
 | --- | --- | --- |
@@ -87,6 +87,22 @@
 `split_shift_image` 还检查了需要两个不同逆像的情况。负样本返回 `d − 1`，从 0 到 9 的样本返回 `d + 1`。两个分支的并集为 `z ≤ −2 ∨ 1 ≤ z ≤ 10`。若不重新检查路径条件，就可能错误地把 −1 或 0 包含在内。
 
 `shifted_cap` 用同一个上界分别测试公开偏移和秘密偏移。前者在同一 fiber 内保持稳定。G2 的偏移量是秘密输入 high。即使可以对单行取 `d = z − high`，该行也只能产生 `z ≤ high + 9` 的结果。改变 high 会改变上界，原反例仍然成立。
+
+### 有符号抽样后取最小值或最大值
+
+[复审中的两个程序](https://github.com/Sdywolf/UnderLogicAndType/pull/33#pullrequestreview-6382451492) 都能合成确定性主体。以行 `r` 上的返回函数 `fᵣ(d)` 表示主体对样本 `d` 的结果。最小值和最大值会把整个整数域映到半直线，全集和单点像都不精确。前面的策略失败后，`candidate_using` 可改用 `fixed_point_candidate`，提议
+
+`Qᵣ(z) ≡ source_allows r src z ∧ z = fᵣ(z)`。
+
+`CheckDraw` 要求正向证明每个合法样本的结果仍是合法样本，且再次代入时结果不变。反向取 `d = z`，上述两个条件分别证明样本合法和结果相等。只有公开列相等能保证跨行稳定性时，才能从这个局部推导得到覆盖。
+
+| [回归](../ContextTyping/examples/ChoiceRangeComposition.v) | 精确像 | 跨行检查 |
+| --- | --- | --- |
+| `min(d, 9)` | `z ≤ 9` | 上界是常数，`clipped_draw_coverage` 无需行相等假设。 |
+| `max(d, low)` | `r(low) ≤ z` | `public_floor_coverage` 用两行的 low 相等匹配下界。 |
+| `max(d, high)` | `r(high) ≤ z` | 固定 low，将 high 从 0 改为 1 后无法重建结果 0。`secret_floor_unstable` 证明该覆盖条件为假。 |
+
+前两个程序在基线 `4fd0600` 的完成执行模式均为 `Verified`，在 `63afdcc` 和仅修复阻塞路径的 `521c07b` 均为 `Unknown`。加入不动点候选后两者恢复为 `Verified`。秘密下界仍为 `Unknown`。全正确性模式下三项均为 `Unknown`。
 
 ### 负例和论文范围
 
@@ -119,9 +135,11 @@ python3 -B tools/evaluate_security.py --jobs 2 H5_invariant G4_precise --output 
 
 | 原始目标 | CompletedExecutions | TotalCorrectness |
 | --- | --- | --- |
-| G1 | Verified 0.044 / 0.011 | Unknown 0.144 / 0.000 |
-| G2 | Refuted 0.550 / 0.050 | Refuted 0.348 / 0.135 |
-| G3 | Verified 0.125 / 0.029 | Unknown 0.002 / 0.000 |
+| G1 | Verified 0.077 / 0.017 | Unknown 0.193 / 0.000 |
+| G2 | Refuted 0.746 / 0.086 | Refuted 0.595 / 0.179 |
+| G3 | Verified 0.169 / 0.030 | Unknown 0.002 / 0.000 |
+
+为单独比较 G2，在两个已构建的版本上依次使用 `python3 -B tools/evaluate_security.py --jobs 1 G2` 复测。完成执行与全正确性两种模式的语句 elaboration 耗时在 `63afdcc` 分别为 0.239、0.206 秒，本次分别为 0.557、0.373 秒。去重后仍需检查更多逆像。这是单次测量，数值受机器负载影响。
 
 在已构建的环境中执行以下 Rocq 命令可以区分局部定理与 world 层证明的依赖。
 
@@ -152,6 +170,12 @@ Print Assumptions ChoiceRanges.partial_candidate_witness.
 Print Assumptions ChoiceRangeComposition.capped_successor_image.
 Print Assumptions ChoiceRangeComposition.shifted_naturals_image.
 Print Assumptions ChoiceRangeComposition.split_shift_image.
+Print Assumptions ChoiceRangeComposition.clipped_draw_image.
+Print Assumptions ChoiceRangeComposition.clipped_draw_coverage.
+Print Assumptions ChoiceRangeComposition.public_floor_image.
+Print Assumptions ChoiceRangeComposition.public_floor_coverage.
+Print Assumptions ChoiceRangeComposition.secret_floor_image.
+Print Assumptions ChoiceRangeComposition.secret_floor_unstable.
 ```
 
-局部定理（含 `partial_candidate_witness`）、原例和评审回归的精确像证明、四条覆盖反证均报告 `Closed under the global context`。两个 API 报告的义务证明以及两条 world 层分离证明仅依赖已有的 `ProofIrrelevance.proof_irrelevance`。G2 的 world 反例沿用已有的证明无关性、函数外延性及命题外延性。本次未引入新的可信假设。
+局部定理（含 `partial_candidate_witness`）、原例和评审回归的精确像证明、最小值和最大值的两条覆盖证明、五条覆盖反证均报告 `Closed under the global context`。两个 API 报告的义务证明以及两条 world 层分离证明仅依赖已有的 `ProofIrrelevance.proof_irrelevance`。G2 的 world 反例沿用已有的证明无关性、函数外延性及命题外延性。本次未引入新的可信假设。

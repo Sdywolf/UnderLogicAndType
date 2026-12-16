@@ -103,6 +103,57 @@ Example secret_guard_different_ranges :
     (choice_term (guarded_shift G3.high)) G3.target <> Verified.
 Proof. discriminate. Qed.
 
+(** Every output of min(draw, 9) can be reproduced by drawing that output. *)
+Definition clipped_draw := DrawInteger G1.draw
+  (WhenLess (ILit 9) (IVar G1.draw)
+    (Emit (IReturn (ILit 9))) (Emit (IReturn (IVar G1.draw)))).
+
+Example clipped_draw_image r :
+  ChoiceRanges.checks r clipped_draw (fun z => (z <= 9)%Z).
+Proof. derive_choice_range. Qed.
+
+Example clipped_draw_coverage : choice_coverage_vc clipped_draw.
+Proof. check_choice_image. Qed.
+
+Example clipped_draw_verified :
+  API.verdict CompletedExecutions G1.environment (choice_term clipped_draw) G1.target = Verified.
+Proof. reflexivity. Qed.
+
+(** For max(draw, k), agreement on k fixes the lower endpoint. *)
+Definition floored_draw k := DrawInteger G3.draw
+  (WhenLess (IVar k) (IVar G3.draw)
+    (Emit (IReturn (IVar G3.draw))) (Emit (IReturn (IVar k)))).
+
+Example public_floor_image r :
+  ChoiceRanges.checks r (floored_draw G3.low) (fun z => (r G3.low <= z)%Z).
+Proof. derive_choice_range. Qed.
+
+Example public_floor_coverage : fiber_coverage_vc {[G3.low]} (floored_draw G3.low).
+Proof. check_choice_image. Qed.
+
+Example public_floor_verified :
+  API.verdict CompletedExecutions G3.environment
+    (choice_term (floored_draw G3.low)) G3.target = Verified.
+Proof. reflexivity. Qed.
+
+Example secret_floor_image r :
+  ChoiceRanges.checks r (floored_draw G3.high) (fun z => (r G3.high <= z)%Z).
+Proof. derive_choice_range. Qed.
+
+Example secret_floor_unstable : ~ fiber_coverage_vc {[G3.low]} (floored_draw G3.high).
+Proof.
+  intro cover. specialize (cover (bind_integer (fun _ => 0%Z) G3.high 1%Z)
+    (fun _ => 0%Z) 0%Z ltac:(intros x Hx; apply elem_of_singleton in Hx; subst; reflexivity)).
+  rewrite (ChoiceRanges.checks_exact _ _ _ (secret_floor_image _) _),
+          (ChoiceRanges.checks_exact _ _ _ (secret_floor_image _) _) in cover.
+  change ((0 <= 0)%Z -> (1 <= 0)%Z) in cover. lia.
+Qed.
+
+Example secret_floor_unknown :
+  API.verdict CompletedExecutions G3.environment
+    (choice_term (floored_draw G3.high)) G3.target = Unknown.
+Proof. reflexivity. Qed.
+
 (** Samples above nine block. Every other integer is its own witness. *)
 Definition capped_draw := DrawInteger G1.draw
   (WhenLess (ILit 9) (IVar G1.draw) Block (Emit (IReturn (IVar G1.draw)))).

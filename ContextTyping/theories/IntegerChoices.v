@@ -443,12 +443,30 @@ Proof. unfold partial_candidate. rewrite List.Exists_exists. firstorder. Qed.
 
 Definition uses_sample x e := bool_decide (x ∈ fv_tm (integer_term e)).
 
+(** The occurrence test only guides search. A draw ignored by its
+    continuation yields a singleton. Otherwise try all integers or an
+    interval extending upwards from the value at zero. *)
+Definition interval_candidate (depends : atom -> int_expr -> bool) r x src e : Z -> Prop :=
+  let at_zero := integer_denote (bind_integer r x 0%Z) e in
+  match depends x e with
+  | true => match src with
+    | SignedDraw => fun _ => True
+    | _ => fun z => (at_zero <= z)%Z
+    end
+  | false => fun z => z = at_zero
+  end.
+
+(** For f(d) given by the synthesized expression, the allowed fixed points
+    are its exact image if every allowed draw maps to an allowed fixed point.
+    [CheckDraw] checks this inclusion and uses [d = z] for coverage. *)
+Definition fixed_point_candidate r x src e (z : Z) : Prop :=
+  source_allows r src z /\ z = integer_denote (bind_integer r x z) e.
+
 (** First propose the same image for both arms. If the active arm matters,
-    [use_guards] retains its guard in the candidate. A draw ignored by its
-    deterministic continuation yields a singleton. Otherwise propose all
-    integers or an interval extending upwards from the value at zero.
-    [depends] only guides search. All candidates require both draw VCs. *)
-Fixpoint candidate_with (use_guards : bool) (depends : atom -> int_expr -> bool) r p : Z -> Prop :=
+    [use_guards] retains its guard in the candidate. A deterministic
+    continuation lets [draw_image] propose a range for the whole draw. *)
+Fixpoint candidate_using (use_guards : bool)
+    (draw_image : (atom -> Z) -> atom -> integer_source -> int_expr -> Z -> Prop) r p : Z -> Prop :=
   match p with
   | Emit e => fun z => z = integer_denote r e
   | Block => fun _ => False
@@ -457,32 +475,26 @@ Fixpoint candidate_with (use_guards : bool) (depends : atom -> int_expr -> bool)
       | false =>
           match synth_point (WhenLess a b yes no) with
           | Some e => fun z => z = integer_denote r e
-          | None => candidate_with use_guards depends r yes
+          | None => candidate_using use_guards draw_image r yes
           end
       | true => fun z =>
           match Z.ltb (operand_denote r a) (operand_denote r b) with
-          | true => candidate_with use_guards depends r yes z
-          | false => candidate_with use_guards depends r no z
+          | true => candidate_using use_guards draw_image r yes z
+          | false => candidate_using use_guards draw_image r no z
           end
       end
   | BindChoice x (NaturalInput a) body =>
-      candidate_with use_guards depends
+      candidate_using use_guards draw_image
         (bind_integer r x (Z.of_nat (encode_nat (operand_denote r a)))) body
   | BindChoice x src body =>
       match synth_point body with
-      | Some e =>
-          let at_zero := integer_denote (bind_integer r x 0%Z) e in
-          match depends x e with
-          | true => match src with
-            | SignedDraw => fun _ => True
-            | _ => fun z => (at_zero <= z)%Z
-            end
-          | false => fun z => z = at_zero
-          end
+      | Some e => draw_image r x src e
       | None => partial_candidate r x src body
       end
   end.
 
+Definition candidate_with use_guards depends :=
+  candidate_using use_guards (interval_candidate depends).
 Definition candidate := candidate_with false uses_sample.
 
 Definition stable_on (L : aset) (image : (atom -> Z) -> Z -> Prop) :=
@@ -505,8 +517,10 @@ Qed.
 End ChoiceRanges.
 
 Ltac simplify_choice_image :=
-  cbn [ChoiceRanges.candidate ChoiceRanges.candidate_with ChoiceRanges.synth_point] in *;
-  unfold ChoiceRanges.partial_candidate in *;
+  cbn [ChoiceRanges.candidate ChoiceRanges.candidate_with ChoiceRanges.candidate_using
+       ChoiceRanges.synth_point ChoiceRanges.interval_candidate ChoiceRanges.fixed_point_candidate] in *;
+  unfold ChoiceRanges.interval_candidate, ChoiceRanges.fixed_point_candidate,
+         ChoiceRanges.partial_candidate in *;
   cbn [ChoiceRanges.return_offsets app map] in *;
   repeat rewrite List.Exists_cons in *; try rewrite List.Exists_nil in *;
   cbn [sample_choice source_allows integer_denote operand_denote] in *;
@@ -580,22 +594,31 @@ Ltac check_choice_image_with tree image :=
      rewrite <- E in member; clear E end;
    solve_choice_arithmetic].
 
-(** Guard and singleton policies can yield the same proposal, in particular
-    for partial draws. Avoid repeating a failed check of the same image. *)
+(** Different policies can yield the same proposal, in particular for
+    partial draws. Only check each distinct image once. *)
 Ltac check_choice_image :=
   let tree := lazymatch goal with
     | |- choice_coverage_vc ?p => choice_tree p
     | |- fiber_coverage_vc _ ?p => choice_tree p
     end in
-  let propose policy :=
-    eval cbn [ChoiceRanges.candidate ChoiceRanges.candidate_with ChoiceRanges.synth_point]
-      in (fun r => policy r tree) in
-  let common := propose ChoiceRanges.candidate in
-  first [check_choice_image_with tree common
-        |let guarded := propose (ChoiceRanges.candidate_with true ChoiceRanges.uses_sample) in
-         first [tryif constr_eq common guarded then fail else check_choice_image_with tree guarded
-               |let single := propose (ChoiceRanges.candidate_with true (fun _ _ => false)) in
-                tryif constr_eq guarded single then fail else check_choice_image_with tree single]].
+  let rec seen image images :=
+    lazymatch images with
+    | ?previous :: ?rest => first [constr_eq image previous | seen image rest]
+    end in
+  let rec search policies images :=
+    lazymatch policies with
+    | ?policy :: ?rest =>
+        let image := eval cbn [ChoiceRanges.candidate ChoiceRanges.candidate_with
+          ChoiceRanges.candidate_using ChoiceRanges.synth_point ChoiceRanges.interval_candidate
+          ChoiceRanges.fixed_point_candidate] in (fun r => policy r tree) in
+        tryif seen image images then search rest images else
+          first [check_choice_image_with tree image | search rest constr:(image :: images)]
+    end in
+  search constr:([ChoiceRanges.candidate;
+                  ChoiceRanges.candidate_with true ChoiceRanges.uses_sample;
+                  ChoiceRanges.candidate_with true (fun _ _ => false);
+                  ChoiceRanges.candidate_using true ChoiceRanges.fixed_point_candidate])
+         constr:(@nil ((atom -> Z) -> Z -> Prop)).
 
 Ltac check_choice_separation :=
   lazymatch goal with

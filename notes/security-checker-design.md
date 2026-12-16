@@ -390,7 +390,11 @@ the requested result on a completing path. For a translation on a
 potentially blocked path, the checker evaluates the return expression
 at sample zero to propose an offset. It checks the inverse sample
 against the draw domain, the original guards and the requested output.
-Unused draws can yield a singleton image. A conditional can check a
+Unused draws can yield a singleton image. For a deterministic return
+function, the checker can also propose the set of allowed fixed points.
+It must prove that every output is an allowed fixed point and that each
+such point is reachable. This covers signed draws followed by a minimum
+or maximum with a public bound. A conditional can check a
 common image under both guards or select a different image per branch.
 Both strategies must establish `ChoiceRanges.stable_on` for the public
 columns.
