@@ -1,205 +1,345 @@
+
 #import "doc_template.typ": *
 #show: conf
-#set document(title: "高阶函数的 GNI 类型检查")
+#let rule(a,b) = math.frac(math.display(a), math.display(b))
+#set document(title: "Bidirectional Typing for Higher-Order GNI")
 #set text(lang: "zh", size: 11.2pt)
+#set par(leading:.92em,first-line-indent:0pt,spacing:.84em)
+#show heading.where(level:1): set block(below:19pt)
+#show heading.where(level:2): set block(below:11pt,above:17pt)
+#set enum(indent:2pt)
 #let repo = "https://github.com/Sdywolf/UnderLogicAndType"
 #let rev = "4fd0600497a6a5a2feeefdea896b56e5d17584d9"
 #set page(paper: "a4", margin: (x: 22mm,y: 22mm),
- header: text(9pt,rgb("#656565"))[高阶函数的 GNI 类型检查 #h(1fr) Context Types · CoreLang],
+ header: text(9pt,rgb("#656565"))[Bidirectional Typing for Higher-Order GNI #h(1fr) Context Types · CoreLang],
  footer: text(9pt,rgb("#656565"))[#link(repo+"/tree/"+rev)[noninterference · 4fd0600] #h(1fr) #context counter(page).display("1 / 1",both: true)])
 #let src(path,n,label) = link(repo+"/blob/"+rev+"/"+path+"#L"+str(n),text(defemphcolor,label))
 #let refs(it) = {v(1fr); line(length: 100%,stroke: 0.4pt+silver); set par(first-line-indent: 0pt,leading: .54em); text(8.6pt,rgb("#485060"),it)}
-#show raw.where(block:true): it => block(width:100%,fill:quoteblockcolor,inset:9pt)[
- #set par(leading:.62em,first-line-indent:0pt)
- #set text(size:10pt)
- #it
-]
+
+
+
+
+
 #let num = $O_"nat"$
 #let boo = $O_"bool"$
 #let wand = math.class("relation", $-#h(-.18em)∗$)
 #let sep = $attach(∗,br:\{h\}) \{num\}$
-#align(center,text(font:hei-fonts,size:20pt,weight:"bold")[高阶函数的 GNI 类型检查])
-= 双向类型系统
-一个程序返回自然数，观察者能否据此推断秘密输入？简单类型 $"nat"$ 只说明结果的种类。要检查广义非干扰（GNI），还要指定秘密输入，并比较改变秘密前后哪些结果仍然可达。仓库用 Context Types 表达这种要求。
+#align(center,text(font:hei-fonts,size:18pt,weight:"bold")[Bidirectional Typing for Higher-Order GNI])
+= Bidirectional Typing
+一个程序返回自然数，观察者能否据此推断 secret input？simple type $"nat"$ 只限定返回值的种类。要检查 Generalized Noninterference (GNI)，还要指定 secret input，并比较改变它前后的 reachable result sets。仓库用 Context Types 表达这一要求。
 
-== 谁提供类型？
-设 $Γ$ 为上下文，记录变量的类型及其组合方式，$e$ 为 CoreLang 程序，$T$ 为上下文类型。固定检查模式后，两种判断的区别在于 $T$ 是输入还是输出。
-#def(supplement:[双向判断])[
-  合成（synthesis）$Γ ⊢ e ⇒ T$。给定 $Γ,e$，求 $T$。
+== Type synthesis and type checking
+设 $Γ$ 为 typing context，$e$ 为 CoreLang term，$T$ 为 context type。按 judgment 的 *input/output modes* 区分两个方向 [1]。$Γ,e$ 始终是输入，$T$ 在 synthesis 中是输出，在 checking 中是输入。
+#def(supplement:[Typing judgments])[
+  *Type synthesis*　$Γ ⊢ e ⇒ T$。给定 $Γ,e$，求 $T$。
 
-  检查（checking）$Γ ⊢ e ⇐ T$。给定 $Γ,e,T$，验证 $e$ 具有 $T$。
+  *Type checking*　$Γ ⊢ e ⇐ T$。给定 $Γ,e,T$，验证 $e$ 具有类型 $T$。
 ]
-以普通函数应用 $f x$ 为例。先查出 $f$ 的类型 $A →  B$，于是知道要用 $A$ 检查实参 $x$。检查通过后，应用的类型就是 $B$。这里假定余域不依赖形参。一次应用就把合成和检查两个方向连了起来。
+在 application $f med x$ 中，类型信息从一个 premise 传到另一个 premise [1]。先合成 $f$ 的类型 $A → B$，再用 $A$ 检查 $x$。若检查通过，$f med x$ 的类型为 $B$。
 
-反过来，检查 $λ  x. e$ 时，若目标是 $x:A →  B$，就把 $x:A$ 加入上下文，用 $B$ 检查函数体。若目标是 $x:A wand  B$，则用 $Γ  ∗ (x:A)$ 扩展上下文。逗号允许两部分资源相关，$∗$ 要求它们能独立组合。
+检查 λ-abstraction $λ x.e$ 时，target 决定 context extension。对 $x:A → B$，在 $Γ,x:A$ 下检查 body 是否具有类型 $B$。对 $x:A wand B$，使用 $Γ ∗ (x:A)$。comma context 允许资源相关，separating context 要求资源能独立组合。
 
-== GNI 目标多给了什么信息？
-用 $num=\{ ν :"nat" |  ⊤ \}$ 表示不额外限制自然数取值的 Over 类型。下列两个类型擦除后都得到 $"nat"$。
-$ num quad quad sep $
-右边的结果分离类型还要求返回值与秘密 $h$ 分离。程序上的简单类型标注没有指定 $\{h\}$。所以即使无法为整个函数合成这个类型，调用者仍可给出目标，让检查器尝试构造证明。
+== The GNI target
+本文检查第 3 章的higher-order function $"run"$。它依次接收 callback $p$、secret input $h$ 和 public input $l$。令 $O_b$ 表示 base type $b$ 上不限制取值的 Over type，$A$ 表示 callback 的类型。
+$ O_b := \{ν:b | ⊤\}, quad A := num → num → boo. $
+本例的 *GNI target* 是下列完整的 function type，箭头向右结合。
+$ T_"GNI" := (p:A) → (h:num) → (l:num) wand (sep). $
+在 completed executions 模式下，要证明的 *checking judgment* 为
+$ ∅ ⊢ "run" ⇐ T_"GNI" . $
+令 $e$ 为 $"run"$ 的 body。对三个 binder 依次做 opening 后，separating arrow 将 $l$ 与已有 context 分开，得到
+$ (p:A\, h:num) ∗ (l:num) ⊢ e ⇐ sep . $
+最内层的 $sep$ 要求结果属于 $num$，并与 secret $h$ 满足 Result Separation。第 2 章定义它的 denotation 和 checking rule，第 4–6 章按执行顺序检查 $"run"$，第 7 章证明该规则的 soundness。
 
-== 检查范围由模式决定
-`TotalCorrectness` 要求原生类型推导，并要求每个允许输入上的所有执行都终止。
+== Checking modes
+*Total correctness* 还要求每个 admissible input 上的 must-termination。*Completed executions* 只比较已完成的执行，允许某些输入没有结果。
 
-`CompletedExecutions` 只比较已完成的执行。对上面的结果分离目标，只要两个秘密取值各自有完成执行，一侧可达的每个结果就必须能在另一侧匹配。后文的 GNI 推导采用后一种模式。
-
-*方向与模式是两个独立的选择。* 合成和检查决定谁提供类型，模式决定要证明什么性质。例如，给定同一个 GNI 目标，完成执行模式下的证明不能直接用作必然终止的证明。
-#refs[双向判断及普通应用见 #src("notes/ni-gni-core-derivations.tex", 34, "ni-gni-core-derivations.tex")。两种模式见 #src("notes/security-checker.md", 19, "security-checker.md")。 类型语法见 #src("ContextTypeLanguage/theories/Syntax.v", 31, "Syntax.v")。各模式的证明构造子见 #src("ContextTyping/theories/CompletedChecking.v", 171, "CompletedChecking.v")。]
+下文用 *direction* 区分 synthesis 与 checking，用 *checking mode* 区分上述两种语义。
+#refs[Sources　#src("notes/ni-gni-core-derivations.tex", 34, "ni-gni-core-derivations.tex")　·　#src("notes/security-checker.md", 19, "security-checker.md")　·　#src("ContextTypeLanguage/theories/Syntax.v", 31, "Syntax.v")　·　#src("ContextTyping/theories/CompletedChecking.v", 171, "CompletedChecking.v")]
 #pagebreak()
-= 类型推导算法与证明构造
-这里的 _type elaboration algorithm_ 描述 Rocq 如何根据一个类型查询补全隐式参数、选择规则并构造证明项。输入程序已经是 CoreLang 项。检查成功后，程序 $e$ 保持不变，得到的是它满足目标类型的证明。
+= Type Elaboration as Inference Rules
+以下展示 total correctness 的 non-dependent fragment。设 $Γ$ 为 well-formed context，variable lookup 沿 comma context 进行。要求 $A,B$ 在 empty context 下良构。用 named variables 表示 opening，省略值外层的 $"ret"$。
+== Synthesis
+记 $"FV"(f)$ 为 $f$ 的 free variables 的集合。
+$ rule(Γ(x)=A,Γ ⊢ x ⇒ A) quad "Var" $
+$ rule(Γ ⊢ f ⇒ A → B quad Γ ⊢ x ⇐ A quad x ∉ "FV"(f),Γ ⊢ f med x ⇒ B) quad "App" $
+App 先合成 $f$ 的 arrow type，再用 domain $A$ 检查 $x$。$x ∉ "FV"(f)$ 是此规则的 side condition。对 dependent function type $(y:A) → B$，还需用 capture-avoiding substitution 得到 $B[x\/y]$。
+== Checking
+$A ≡ B$ 表示 Rocq 的 definitional equality（up~to~α-equivalence）。例如对 $num$ 做 *δ-reduction*，展开定义得 $\{ν:"nat" | ⊤\}$ [2]。本文用 Conv 表示算法的 *mode-switch rule* [1]，以 *convertibility* [2] 为条件，从 synthesis 转入 checking。
+$ rule(Γ ⊢ x ⇒ A quad A ≡ B, Γ ⊢ x ⇐ B) quad "Conv" $
+$ rule(Γ\, x:A ⊢ e ⇐ B quad ⌊ A ⌋ = S, Γ ⊢ λ (x:S).e ⇐ A → B) quad "Abs" $
+$ rule(Γ ⊢ e_1 ⇒ A quad Γ\, x:A ⊢ e_2 ⇐ B, Γ ⊢ "let" x=e_1 "in" e_2 ⇐ B) quad "Let" $
+Abs 要求 type erasure $⌊ A ⌋$ 与 parameter 的 simple type annotation $S$ 一致。Abs 和 Let 均要求 fresh variable $x$，特别是 $x ∉ "dom"(Γ)$。Let 先合成 $e_1$ 的类型 $A$，再在 $Γ,x:A$ 下检查 $e_2$。
+== Elaboration
+设 $Γ=p:A,l:num$，$A=num → (num → boo)$。App 给出 expected type $num$。将第 2.2 节 Conv 中的 $x$ 取为 $l$，两处类型都取 $num$，得到下列算法推导。
+$ rule(rule(Γ(p)=A,Γ ⊢ p ⇒ A) med "Var" quad rule(rule(Γ(l)=num,Γ ⊢ l ⇒ num) med "Var" quad num ≡ num,Γ ⊢ l ⇐ num) med "Conv" quad l ∉ "FV"(p), Γ ⊢ p med l ⇒ num → boo) med "App" $
+*算法层。* Var 合成 $num$。因 $num ≡ num$，Conv 表示复用同一证明完成 checking。App 的 side condition 由 $l ≠ p$ 得到。
 
-== 普通双向推导怎样递归？
-下面用仓库的 $"Synth"$ 和 $"Check"$ 写出 `ProgramInference` 的部分规则。假定上下文良构，普通箭头的定义域和余域闭合，变量实参 $x ∉ "FV"(f)$。在绑定处用新鲜名字打开程序体。任一前提失败时，当前规则不适用。
-```
-Synth(G, ret x) = lookup(G, x)
-Synth(G, app f x):
-    A -> B = Synth(G, ret f)
-    Check(G, ret x, A)
-    return B
-Check(G, ret (lambda S. body), A -> B):
-    require erase_ty(A) = S
-    Check((G, x:A), body[x], B)
-Check(G, let a in body, B):
-    A = Synth(G, a)
-    Check((G, x:A), body[x], B)
-```
-对变量实参，先合成它的类型，再检查与期望类型是否可转换。各步还会保留推导。例如，`infer_application` 把函数的合成证明与实参的检查证明组合为应用的证明。
-
-== 给定 GNI 目标后怎样构造证明？
-对原生上下文，调用 `check_context_type` 时，Rocq 通过类型类解析补全 `SecurityAnswer`。在 `CompletedExecutions` 模式下，本例走以下路径。
-+ *分解目标。* 对每个 $λ$，`check_function` 根据目标箭头扩展上下文，打开函数体和余域，递归检查。应用证明还要把原函数的应用与打开后的函数体联系起来。
-+ *验证结果分离。* 遇到 $sep$ 时，`check_completed_nat` 核对良构性、擦除后的类型和 `infer_coverage` 给出的结果范围。覆盖定理把范围计算转成可达结果的匹配证明。
-+ *组合推导。* 用 `CheckedCompletedNat` 证明函数体，再逐层用 `CheckedCompletedFunction` 证明整个函数。此路径无需先为整个函数合成类型。
-
-`VerifiedWith` 携带证明，`RefutedWith` 携带经验证的反例，两者都未取得时返回 `UnknownBecause` 并给出原因。`verdict` 只读取相应的状态。
-#refs[普通推导见 #src("ContextTyping/theories/ProgramInference.v", 209, "ProgramInference.v")。模式选择与函数检查见 #src("ContextTyping/theories/CompletedChecking.v", 333, "CompletedChecking.v")。 合成与检查的返回值见 #src("ContextTyping/theories/SecurityChecker.v", 59, "SecurityChecker.v") 的 `infer_context_type`、`check_context_type`。]
+*证明层。* 仓库中的 CT-Var 只适用于 singleton context。先在 $l:num$ 下用 CT-Var，再用 CT-CtxSub 得到整个 $Γ$ 下的变量类型。CT-AppFun 直接使用此证明，无需额外的 Conv 节点。
+#refs[Sources　#src("ContextTyping/theories/ProgramInference.v",255,"Checking")　·　#src("ContextTyping/theories/ProgramInference.v",270,"Application")　·　#src("ContextTyping/theories/ContextLookup.v",23,"Variable lookup")　·　#src("ContextTyping/theories/Typing.v",175,"CT-AppFun")]
 #pagebreak()
-= 一个接收回调的高阶函数
-*如果回调可以读取秘密，为什么返回值仍能满足广义非干扰？*
+#set par(leading:.78em,spacing:.70em)
+== Result Separation · Denotation
+固定 completed executions 模式。设 $m$ 是满足 $Γ$ 的非空 well-formed world，其中各 store 的 domain 相同。用 big-step notation [7] $σ ⊢ e ⇓ v$ 表示存在一条求值路径返回 $v$。这体现了 *may-convergence* [3]，并保留具体结果。仓库用 multi-step reduction 定义此关系。引入 fresh result variable $ν$，令
+$ R_e(m) := \{ σ[ν ↦ v] ∣ σ ∈ m, quad σ ⊢ e ⇓ v \}. $
+记 $r bar.v_X$ 为 relation $r$ 在列集 $X$ 上的 projection。设 $h ∈ "dom"(Γ)$，$e$ 的 simple type 为 $"nat"$。在这些前提下，本例目标的 denotation 为
+$ m ⊨ ⟦ sep ⟧(e) quad ⇔ quad & (∀ σ ∈ m. ∀ v. σ ⊢ e ⇓ v ⇒ v ∈ ℕ) \
+ & ∧ R_e(m) bar.v_(\{h,ν\}) = R_e(m) bar.v_(\{h\}) × R_e(m) bar.v_(\{ν\}). $
+第一行约束返回值。第二行要求 secret 与结果可以任意配对。两侧都从 $R_e(m)$ 取 projection，没有 completed execution 的 key 不参与比较。
 
-考虑一个接收函数参数 $p$ 的程序 $"run"$。调用者先传入 $p$，再传入秘密输入 $h$ 和公开输入 $l$。回调 $p$ 决定执行哪个分支。观察者只看最终返回的自然数，看不到分支、执行时间或非确定性选择。
+*GNI as a hyperproperty.* 单次执行无法决定能否匹配，必须考察整个执行集合 [4]。对每个满足 $Γ$ 的 $m$，将第二行展开，可见与文献 [5, 式 (7)] 相同的 *quantifier alternation*。
+$ &∀ σ_1,σ_2 ∈ m. ∀ u,v. quad (σ_1 ⊢ e ⇓ u ∧ σ_2 ⊢ e ⇓ v) \
+&quad ⇒ ∃ σ_3 ∈ m. quad σ_3 bar.v_(\{h\}) = σ_1 bar.v_(\{h\}) ∧ σ_3 ⊢ e ⇓ v. $
+文献比较 traces。这里匹配第一条执行的 secret 和第二条的返回值，$σ_3$ 可以依赖前两条执行。
+== Result Separation · Checking rule
+$"covers"(e,R)$ 是由下列规则导出的 auxiliary judgment。对任意固定的 store $σ$，它保证只要 $e$ 有一次执行返回了值，*在同一个 $σ$ 下*，所有可能的返回值就恰好构成 $R ⊆ ℕ$。
+$ "covers"(e,R) ⇒ ∀ σ. quad (∃ u. σ ⊢ e ⇓ u) ⇒ \{v ∣ σ ⊢ e ⇓ v\} = R. $
+例如 $R=\{0,1\}$。若一次执行返回 $0$，则同一输入下也有执行能返回 $1$，且没有执行能返回 $2$。若该输入下没有任何执行返回，前提不成立。故 coverage 不保证终止。
+
+以下省略 derivation 的高度。Coin 中 $u,v$ 为自然数常量。
+$ rule(quad, "covers"("coin" med ("ret" med u) med ("ret" med v), \{u,v\})) quad "Coin" $
+$ rule("covers"(e_1,R) quad "covers"(e_2,R), "covers"("if" b "then" e_1 "else" e_2,R)) quad "Match" $
+$ rule("covers"(e_2,R), "covers"("let" x=e_1 "in" e_2,R)) quad "Let" $
+Coin 是 closed numeric term 的特例。Match 比较的是集合，顺序无关。Let 检查仍在 binder 下的 body，要求同一 $R$ 对任何绑定值都适用。
+#def(supplement:[Sep · Completed executions])[
+  假定 $Γ$ 和 target 满足 well-formedness 条件，使用以下 derived checking rule。
+  $ rule("covers"(e,R) quad ⌊ Γ ⌋ ⊢ e : "nat", Γ ⊢ e ⇐ sep) quad "Sep" $
+]
+先求 $R$，再核对 erasure。第 7 章证明 *soundness*。由此不能推出 *completeness* [1]，缺少共同的 $R$ 时仍需另找反例。
+#refs[Sources　#src("ContextBasicDenotation/theories/TermEval.v",13,"Evaluation")　·　#src("Denotation/theories/ResultSeparation.v",19,"Completed separation")　·　#src("ContextTyping/theories/BranchCoverage.v",10,"Coverage")　·　#src("ContextTyping/theories/BranchCoverage.v",69,"Lemma")　·　#src("ContextTyping/theories/CompletedChecking.v",87,"Checking rule")]
+#pagebreak()
+#set par(leading:.78em,spacing:.70em)
+= A Higher-Order Function
+*即使 callback 能读取 secret input，为什么程序仍然满足 GNI？*
+
+$"run"$ 依次接收 callback $p$、secret $h$ 和 public input $l$。采用 *possibilistic security* [6] 的观察方式，只比较可能返回的自然数集合，不观察 branch、耗时或概率。
 $ "run" = & λ p. λ h. λ l. \
- & "let" b = ("let" k = p l "in" k h) "in" \
- & "if" b "then" "coin" ("ret" 0) ("ret" 1) \
- & quad "else" "coin" ("ret" 1) ("ret" 0) $
-$"coin"$ 沿用仓库中的定义。它通过 $"boolGen"$ 非确定地选择左项或右项，两项都可达。这里讨论可能的返回值，不给选择指定概率。第一次应用 $p l$ 返回函数 $k$，第二次应用 $k h$ 返回布尔值。上式省略了返回函数值时的 $"ret"$ 和形参上的简单类型标注。
+ & "let" b = ("let" k = p med l "in" k med h) "in" \
+ & "if" b "then" "coin" med ("ret" med 0) med ("ret" med 1) \
+ & quad "else" "coin" med ("ret" med 1) med ("ret" med 0) $
+$"coin"$ 通过 $"boolGen"$ 作 nondeterministic choice。$k med h$ 的结果决定 branch，因此可能出现 *implicit flow* [6]。若不同 branch 的可观察结果集合相同，观察者就无法据此区分 secret。上式省略函数值外的 $"ret"$ 和参数类型。
 
-== 用两次调用理解结果匹配
+== Matching executions
 #eg[
-取 $p l h=(l ≥  h)$，固定 $l=2$。表中每一行给出同一输入在两种选择下的返回值。要在两行中都观察到 $0$，需要选不同的一侧。
+固定 $p med l med h=(l ≥ h)$ 和 $l=2$。两个输入的 public 部分相同 [6]。要匹配结果 $0$，第一行选左，第二行选右。
 #align(center,table(columns:5,align:center,stroke:none,column-gutter:8pt,
  table.hline(stroke:.6pt),
- [秘密 $h$],[$p 2 h$],[选左项],[选右项],[可达返回值],
+ [Secret $h$],[$p med 2 med h$],[Left],[Right],[Reachable results],
  table.hline(stroke:.3pt),
  [$1$],[$"true"$],[*0*],[1],[$\{0,1\}$],
  [$3$],[$"false"$],[1],[*0*],[$\{0,1\}$],
  table.hline(stroke:.6pt)))
 ]
-== 检查的目标
-固定 $p$ 和 $l$ 后，若两个秘密输入各自至少有一次完成执行，广义非干扰（GNI）要求一侧的每个可达结果都能在另一侧匹配。两侧可以作出不同的非确定性选择。
+== Target type
+固定 $p,l$，只改变 $h$。只要两侧都有 completed execution，每个可达结果就要在另一侧有匹配执行。两侧的 choice 可以不同。
 $ O_b &:= \{ν:b | ⊤\}, quad A := num → num → boo, \
 "run" &: p:A → h:num → l:num wand (sep). $
-$O_b$ 是基类型 $b$ 上限定词恒为真的 Over 类型。$A$ 仅给出回调的类型，没有要求它对不同的 $h$ 返回同一布尔值。
+$O_b$ 是 base type $b$ 上 qualifier 恒为真的 Over type。callback type $A$ 没有要求 $p$ 对不同的 $h$ 返回相同的 Boolean value。
 
-$wand$ 是分离箭头。它将公开参数 $l$ 的资源与已有上下文分离。最内层的 $sep$ 是结果分离类型，要求返回值与 $h$ 分离。下面检查整个函数，表中的比较函数只用于说明匹配。
-#refs[例子改编自 #src("ContextTyping/examples/FlipBit.v", 9, "FlipBit.v") 的 G4，将固定的比较改为参数 $p$。符号沿用 #src("notes/result-separation-gni.tex", 54, "result-separation-gni.tex")。 非确定性选择的定义和求值定理见 #src("ContextTyping/theories/ObservationTyping.v", 80, "ObservationTyping.v") 的 `coin` 与 `coin_spec`。]
+$wand$ 是 separating arrow，将 public argument $l$ 的资源与已有 context 分离。最内层的 $sep$ 要求 Result Separation。第 4 章将对任意满足 $A$ 的 $p$ 检查整个函数。
+== Subterms used in the derivation
+把外层 let-binding 的 bound expression 记为 $q$，两条 branch 记为 $e_0,e_1$。
+$ q &= "let" k = p med l "in" k med h, \
+ e_0 &= "coin" med ("ret" med 0) med ("ret" med 1), quad e_1 = "coin" med ("ret" med 1) med ("ret" med 0), \
+ e &= "let" b=q "in" ("if" b "then" e_0 "else" e_1). $
+#refs[Sources　#src("ContextTyping/examples/FlipBit.v", 9, "FlipBit.v")　·　#src("notes/result-separation-gni.tex", 54, "result-separation-gni.tex")　·　#src("ContextTyping/theories/ObservationTyping.v", 80, "ObservationTyping.v")]
 #pagebreak()
-= 从目标类型进入函数体
-第 3 页的三个 $λ$ 没有指定分离对象，因此从给定的 GNI 目标开始。
-== 箭头决定如何扩展上下文
-以下用具名变量写出 `CompletedExecutions` 模式的函数检查。两条规则都用同一新鲜变量 $x$ 打开程序体和余域。共同的前提写在式后。
-$ frac(Γ\, x:A ⊢ e ⇐ B,Γ ⊢ λ x.e ⇐ (x:A → B)) quad quad frac(Γ ∗ (x:A) ⊢ e ⇐ B,Γ ⊢ λ x.e ⇐ (x:A wand B)) $
-普通箭头使用逗号上下文。分离箭头使用分离上下文，要求参数资源能与已有资源独立组合。两种箭头擦除后都是普通函数类型，因此必须从目标中读取这一区别。
+#set par(leading:.92em,spacing:.84em)
+= Checking a Function against a Target Type
+第 3 章的三个 λ-abstractions 没有指定 Result Separation 的 key，因此从给定的 GNI target 开始。
+== Step 1 · Check the application certificates
+以下固定 completed executions 模式。对 λ-abstraction 的 body 和 target 的 codomain 同时做 opening，用同一个 fresh variable $x$ 代替相应的 bound variable，得到 $e$ 和 $B$。两条 introduction rules 共有的 side conditions 见式后。
+$ rule(Γ\, x:A ⊢ e ⇐ B,Γ ⊢ λ x.e ⇐ (x:A → B)) quad (→"I") quad quad rule(Γ ∗ (x:A) ⊢ e ⇐ B,Γ ⊢ λ x.e ⇐ (x:A wand B)) quad (wand "I") $
 
-每一层还要检查上下文和类型良构，并验证函数的简单类型与目标擦除后的类型一致。应用证明 `application_certificate` 保证，在扩展上下文允许的每个世界中，原函数作用于新鲜变量与打开后的函数体有相同的可达结果。
-== 逐层打开三个绑定
-令 $e$ 表示第 3 页从 $"let" b$ 开始的函数体。读下面的判断时，从第一行向下看目标如何变化，从最后一行向上看证明怎样组合。省略上下文最左端的空项。
+ordinary arrow 使用 comma context。separating arrow 使用 separating context，要求 argument 的资源能与已有资源独立组合。两种 arrow 的 erasure 相同，checker 必须从 target type 读取这一区别。
+
+两条规则都要求 context 和 target type 良构，函数的 simple type 等于目标的 erasure。对扩展后的 context 允许的任意 world $m$、$σ∈m$ 和结果 $v$，还需要下列 application equivalence，其中 $y$ 是原 binder，$e=e_0[x\/y]$。
+$ σ ⊢ (λ y.e_0) med x ⇓ v quad ⇔ quad σ ⊢ e_0[x\/y] ⇓ v. $
+== Step 2 · Open the binders in order
+从第 3 章的目标开始向后推导。每一层先检查 application certificate，再把 opening 后的 body 和 codomain 传给下一层。下列 $e$ 从 $"let" b$ 开始。
 $ ∅ &⊢ λ p.λ h.λ l.e ⇐ p:A → h:num → l:num wand (sep) \
  p:A &⊢ λ h.λ l.e ⇐ h:num → l:num wand (sep) \
  p:A,h:num &⊢ λ l.e ⇐ l:num wand (sep) \
  (p:A,h:num)∗(l:num) &⊢ e ⇐ sep $
-== 为什么结果里写的是 $h$？
-Rocq 用绑定索引表示变量。在 `CTResultSep` 的下标处，最近的绑定 $l$ 是索引 $0$，$h$ 是索引 $1$，$p$ 是索引 $2$。所以目标中写的是 `LVBound 1`。打开 $h$ 后，这个索引变成指向新鲜名字 $h$ 的自由变量。随后打开 $l$，结果分离的下标仍然是 $h$。
-#refs[函数检查见 #src("ContextTyping/theories/CompletedChecking.v", 333, "CompletedChecking.v") 的 `check_function` 与 #src("ContextTyping/theories/CompletedChecking.v", 186, "CheckedCompletedFunction")。 双向判断的记号见 #src("notes/ni-gni-core-derivations.tex", 34, "ni-gni-core-derivations.tex")。 上下文和应用证明见 #src("ContextTyping/theories/CompletedApplication.v", 8, "CompletedApplication.v")。余域的打开操作见 #src("ContextTypeLanguage/theories/Syntax.v", 201, "Syntax.v") 的 `cty_open`。]
+前两次使用 $→"I"$，按 comma context 依次引入 $p:A$ 和 $h:num$。第三次用 $wand "I"$，通过 separating context 引入 $l:num$。三次核对的 parameter types 依次为 $⌊A⌋="nat" → "nat" → "bool"$、$"nat"$ 和 $"nat"$。每层的 application equivalence 由 β-reduction 给出。
+== Step 3 · Check well-formedness
+仓库采用 locally nameless representation [7]，free variables 用名字表示，bound variables 用 de Bruijn indices 表示。在最内层，$l,h,p$ 的 index 分别为 $0,1,2$。因此 key 中的 $h$ 对应 $1$。对 $h$ 做 opening 后，key 引用 free variable $h$，对 $l$ 做 opening 时保持不变。
+
+令 $Γ=(p:A,h:num)∗(l:num)$。$p,h,l$ 互异，两个子 context 的 domain 不相交，$A$ 和 $num$ 都是 closed types。因 $h∈"dom"(Γ)$，$sep$ 也良构。现在进入 Sep 的第一个 premise。
+#refs[Sources　#src("ContextTyping/theories/CompletedChecking.v", 333, "CompletedChecking.v")　·　#src("ContextTyping/theories/CompletedChecking.v", 186, "CheckedCompletedFunction")　·　#src("notes/ni-gni-core-derivations.tex", 34, "ni-gni-core-derivations.tex")　·　#src("ContextTyping/theories/CompletedApplication.v", 8, "CompletedApplication.v")　·　#src("ContextTypeLanguage/theories/Syntax.v", 201, "Syntax.v")]
 #pagebreak()
-= 应用的类型与分支的结果范围
-函数体里有两个问题。$p l$ 返回的值能否应用于 $h$？两个分支能否产生相同的结果？前者涉及函数类型，后者需要比“返回自然数”更精确的信息。
+= Inferring Branch Coverage
+当前目标是 $Γ ⊢ e ⇐ sep$。Sep 的第一个 premise 要求找到一个 $R$ 使 $"covers"(e,R)$ 成立。此处 $R$ 未知，target 只给出了 key 和内部类型。
+== Step 4 · Descend through Let and Match
+checker 先尝试识别 closed numeric term。由于 $e$ 含有 free variables，coverage inference 转而按 Let 检查 body，再按 Match 检查两条 branch。下式中 $R$ 是待推断的结果集合。从下往上读 derivation tree，即可看到各个 subgoal。
+$ rule(rule("covers"(e_0,R) quad "covers"(e_1,R), "covers"("if" b "then" e_0 "else" e_1,R)), "covers"(e,R)) $
 
-== 一次普通应用的双向推导
-先单独取出子项 $p l$，在普通逗号上下文 $Γ =p:A,l: num$ 中演示合成。由变量查找得到 $p$ 的箭头类型，取出定义域 $num$ 检查实参 $l$。由于这里的余域不依赖 $l$，可以直接读出返回类型。
-$ frac(Γ ⊢ p ⇒ num → (num → boo) quad quad frac(Γ ⊢ l ⇒ num,Γ ⊢ l ⇐ num), Γ ⊢ p l ⇒ num → boo) $
-这里 $p ≠  l$，故 $l ∉ "FV"(p)$，定义域和余域也都在空环境中良构，满足 `infer_application` 的前提。随附文件中的 `partial_application` 用 `TotalCorrectness` 模式单独验证这一步合成。
 
-回到原来的 `CompletedExecutions` 检查。此处使用第 4 页的分离上下文，检查器对程序执行擦除后的简单类型推断。$p l$ 得到 $"nat" → "bool"$，$k h$ 得到 $"bool"$，两条分支都返回 $"nat"$。这一步能排除错误的函数应用，尚未证明 GNI。
+Let 的 coverage premise 只涉及 body，所以此处无需分析 $q$ 的返回值。第 6 章的 simple type inference 仍会检查 $q$。
 
-== 怎样推断分支的可达结果
-`infer_coverage` 先识别两条分支里的封闭数值计算。对 $"coin"$，它合并两个备选项的结果。对由 $b$ 控制的条件式，它要求两条分支给出的范围互相包含。
-#align(center,grid(columns:(auto,auto,auto),align:center,gutter:6pt,
- [$"coin" ("ret" 0) ("ret" 1)$],[],[$"coin" ("ret" 1) ("ret" 0)$],
- [$↓$],[],[$↓$],
- [`listed [0;1]`],[$←$ 互相包含 $→$],[`listed [1;0]`],
- [$↘$],[],[$↙$],
- grid.cell(colspan:3)[`Some (listed [0;1])`]))
-`included` 逐个检查成员，列表顺序可以不同。这里得到的 $\{0,1\}$ 是结果范围，不能把它当作合成出的 GNI 类型。对外层 $"let"$，覆盖检查使用其后续项的范围。这个结论以当前输入已有一次完成执行为前提。
+== Step 5 · Compute and compare the two sets
+两条 branch 都是 closed numeric expressions。对每条 branch，Coin 收集两种选择可返回的常量。
+$ "covers"(e_0,\{0,1\}) quad quad "covers"(e_1,\{1,0\}). $
+令 $R_0=\{0,1\}$，$R_1=\{1,0\}$。checker 通过两次 inclusion test 检查集合相等。
+$ R_0 = R_1 quad ⇔ quad (R_0 ⊆ R_1) ∧ (R_1 ⊆ R_0). $
+两次均成立，取 $R=R_0$。按第 5.1 节的 derivation tree 从上往下读，Match 和 Let 依次返回同一个集合。
 
-== 为什么无需展开回调？
-一旦有一次执行返回了结果，$p l$ 和 $k h$ 就已经产生了某个 $k$ 和 $b$。保留这段执行，只改变随后 $"coin"$ 的选择，就能得到同一分支中的另一个结果。两条分支的范围相同，因此无需知道 $p$ 的具体实现，也无需证明 $b$ 与秘密无关。
-#refs[应用合成见 #src("ContextTyping/theories/ProgramInference.v", 265, "ProgramInference.v")。擦除后的推断见 #src("CoreLang/theories/ErasedInference.v", 8, "ErasedInference.v")。 数值计算见 #src("ContextTyping/theories/ContextSynthesis.v", 45, "ContextSynthesis.v") 的 `outputs`、`included`。分支比较见 #src("ContextTyping/theories/BranchCoverage.v", 84, "BranchCoverage.v")。]
+至此已得到 $"covers"(e,\{0,1\})$。还需验证 $⌊Γ⌋ ⊢ e : "nat"$，才能使用 Sep。
+
+== What if the ranges differ?
+若将 $e_1$ 换成 $"ret" med 1$，则 $R_1=\{1\}$。由于 $0 ∉ R_1$，第一次 inclusion test 就失败。此时 Sep 无法给出 Verified。若也找不到 counterexample，结果为 Unknown。第 7 章用 denotation 检验这一改动。
+#refs[Sources　#src("ContextTyping/theories/BranchCoverage.v",84,"Coverage inference")　·　#src("ContextTyping/theories/ContextSynthesis.v",45,"Numeric terms")　·　#src("ContextTyping/theories/CompletedChecking.v",289,"Verification status")]
 #pagebreak()
-= 为什么共同的结果范围能证明 GNI
+= Checking Erasure and Returning the Verdict
+== Step 6 · Infer the type of the let binding
+Sep 的第二个 premise 使用 simple types。令 $Δ=⌊Γ⌋$，按第 1 章的 $A$ 展开得到
+$ Δ = p:("nat" → "nat" → "bool"), quad h:"nat", quad l:"nat". $
+先检查 $q="let" k=p med l "in" k med h$。variable lookup 得到 $p$ 的 arrow type。$l$ 通过 domain 检查后，partial application $p med l$ 的结果仍为函数。令 $Δ'=Δ,k:("nat" → "bool")$。
+$ rule(Δ ⊢ p:"nat" → "nat" → "bool" quad Δ ⊢ l:"nat",Δ ⊢ p med l:"nat" → "bool") quad
+rule(Δ' ⊢ k:"nat" → "bool" quad Δ' ⊢ h:"nat",Δ' ⊢ k med h:"bool") $
+由 simple typing 的 Let 得到 $Δ ⊢ q:"bool"$。因此外层 Let 的 body 在 $Δ_b=Δ,b:"bool"$ 下检查。
+
+== Step 7 · Check the guard and both branches
+由 variable lookup 得到 $Δ_b ⊢ b:"bool"$，满足 conditional 对 guard 的要求。每个 $"coin"$ 用 $"boolGen"$ 在两个自然数常量之间选择，因此两条 branch 的 result type 都是 $"nat"$。
+$ rule(Δ_b ⊢ b:"bool" quad Δ_b ⊢ e_0:"nat" quad Δ_b ⊢ e_1:"nat",Δ_b ⊢ "if" b "then" e_0 "else" e_1:"nat") $
+再用外层 Let 将 $Δ ⊢ q:"bool"$ 和上述结论合并，得到 $Δ ⊢ e:"nat"$。
+
+== Step 8 · Return Verified
+将第 5 章的 $R=\{0,1\}$ 与本章的 simple typing 代入 Sep。然后依次返回到 $l,h,p$ 的 binder，使用第 4 章已检查的 application certificates。
+#v(9pt)
+#align(center)[
 #set text(size:10.6pt)
-== 结果分离的交换性质
-取任意满足第 4 页函数体上下文的良构世界 $m$。其中至少有一份存储，且所有存储的变量域相同。$σ  ⊢  e ⇓  v$ 表示 $e$ 在 $σ$ 下有一次返回 $v$ 的完成执行。沿用仓库的 `tm_fiber_result_on`，把秘密输入的投影 $a$ 与结果 $v$ 关联起来。
-$ F(a,v) ⇔ ∃ σ ∈ m. quad σ bar.v_(\{h\}) = a ∧ σ ⊢ e ⇓ v . $
-在完成执行模式下，结果分离要求 $F$ 等于它的两个投影的笛卡尔积，即
-$ ∀ a,v. quad F(a,v) ⇔ (∃ u. F(a,u)) ∧ (∃ b. F(b,v)). $
-由仓库的 `completed_separation_mix`，这个条件等价于下面的交换性质。
-$ ∀ a,b,u,v. quad F(a,u) ∧ F(b,v) ⇒ F(a,v). $
-这里的 $a,b$ 都是存储在 $\{h\}$ 上的投影。没有完成执行的投影不满足前提。这个判断不保证每个输入都能完成执行。
-
-== 构造匹配执行
-`infer_coverage_sound` 将上页的计算结果转为覆盖证明。`covers_store_results` 给出下式，其中 $0,1$ 表示对应的 CoreLang 自然数值。
-$ σ ⊢ e ⇓ u ⇒ ∀ v. (σ ⊢ e ⇓ v ⇔ v ∈ \{0,1\}). quad "(1)" $
-#prop(supplement:[匹配执行],proof:[
-+ 由 $τ ⊢ e ⇓ v$，对 $τ$ 用式 (1) 从左向右推，得到 $v ∈ \{0,1\}$。
-+ 由 $σ ⊢ e ⇓ u$，对 $σ$ 用式 (1) 从右向左推，得到 $σ ⊢ e ⇓ v$。
-])[若 $σ ⊢ e ⇓ u$ 且 $τ ⊢ e ⇓ v$，则 $σ ⊢ e ⇓ v$。]
-取 $F(a,u)$ 的见证 $σ$ 和 $F(b,v)$ 的见证 $τ$。由上述命题，$σ$ 也可返回 $v$。它在 $\{h\}$ 上的投影仍是 $a$，故 $F(a,v)$ 成立。复用 $σ$ 还保留了原来的 $p$ 和 $l$。随附文件中的 `matching_execution` 证明了上述命题。
-== 从函数体的证明得到函数的证明
-`checked_coverage_separates` 还证明每个完成结果都是自然数，从而满足内部类型 $num$。检查器用 `CheckedCompletedNat` 得到函数体的判断，再依次对 $l$、$h$、$p$ 应用 `CheckedCompletedFunction`，得到完整函数类型的证明。
-#refs[良构世界见 #src("ContextAlgebra/theories/ResourceCore.v", 22, "ResourceCore.v")。关系定义见 #src("Denotation/theories/TypeEquivTermBase.v", 27, "TypeEquivTermBase.v")。交换性质见 #src("Denotation/theories/ResultSeparation.v", 47, "ResultSeparation.v")。 覆盖定理见 #src("ContextTyping/theories/BranchCoverage.v", 69, "BranchCoverage.v")。构造匹配执行的证明见 #src("ContextTyping/theories/CompletedChecking.v", 17, "CompletedChecking.v") 第 17–28 行。]
-#pagebreak()
-= 用 Rocq 复现检查
-#set text(size:11pt)
-下列代码节选自随附的 `HigherOrderGNI.v`。在函数体中，`vbvar 2`、`vbvar 1`、`vbvar 0` 分别表示 $p,h,l$。辅助定义 `run` 的参数 `other` 用来替换闭合的假分支，实际程序的三个参数仍然是 $p,h,l$。
-```
-Module API := SecurityChecker.SecurityChecker.
-Definition num := CTOver TNat qual_top.
-Definition pred_ty := CTArrow num (CTArrow num (CTOver TBool qual_top)).
-Definition target := CTArrow pred_ty (CTArrow num
-  (CTWand num (CTResultSep {[LVBound 1]} num))).
-
-Definition yes := coin (tret (vnat 0)) (tret (vnat 1)).
-Definition no  := coin (tret (vnat 1)) (tret (vnat 0)).
-Definition body (p h l : value) (other : tm) :=
-  if_term (tapp_tm (tapp p l) h) yes other.
-Definition run (other : tm) :=
-  tret (vlam (erase_ty pred_ty) (tret (vlam TNat (tret (vlam TNat
-    (body (vbvar 2) (vbvar 1) (vbvar 0) other)))))).
-Definition program := run no.
-
-Example checked :
-  API.verdict CompletedExecutions CtxEmpty program target = Verified.
-Proof. vm_compute. reflexivity. Qed.
-```
-== 合成失败，检查仍可成功
-对整个 `program`，`infer_context_type` 在 `CompletedExecutions` 下给出 `None`。给定 `target` 后，`check_context_type` 可沿三个箭头检查，`verdict` 取得 *Verified*。随附文件中的 `derivation` 通过 `status_agrees` 和 `check_security_type_sound` 提取实际的 `checked_judgment` 证明。
-
-对原程序改用 `TotalCorrectness`，本次检查得到 `Unknown`。式 (1) 的前提是某个输入已有一次完成执行。该证明本身不保证所有路径都终止。
-== 只改动一个分支会怎样？
-把假分支改为 $"ret"  1$。仍取 $p l h=(l ≥  h)$ 和 $l=2$。当 $h=1$ 时可以返回 $0$，当 $h=3$ 时只能返回 $1$。因此前者的 $0$ 无法匹配。两行的并集仍是 $\{0,1\}$，只看并集会漏掉这次泄露。
-#rm[
-此时两条分支的范围不再互相包含，`infer_coverage` 返回 `None`。变体没有提供候选反例，自动检查得到 `Unknown`。上面的反例是手工论证。只有取得经过验证的反例，检查器才会报告 `Refuted`。
+#let treeA = $rule("covers"(e,R) quad ⌊ Γ ⌋ ⊢ e : "nat",Γ ⊢ e ⇐ sep)$
+#let treeB = $rule(treeA, p : A\, h:num ⊢ λ l.e ⇐ (l:num wand (sep)))$
+#let treeC = $rule(treeB, p : A ⊢ λ h.λ l.e ⇐ (h:num → l:num wand (sep)))$
+$rule(treeC, ∅ ⊢ λ p.λ h.λ l.e ⇐ (p:A → h:num → l:num wand (sep)))$
 ]
-#refs[复现时先按 #src("notes/security-checker.md", 71, "security-checker.md") 构建仓库，再在根目录运行随附文件开头的编译命令。 公开接口见 #src("ContextTyping/theories/SecurityChecker.v", 88, "SecurityChecker.v")。从判定结果提取证明见 #src("ContextTyping/theories/CompletedChecking.v", 376, "CompletedChecking.v")。]
+最终得到 $∅ ⊢ "run" ⇐ T_"GNI"$。在 completed executions 模式下，整个函数的结论为 *Verified*。
+#refs[Sources　#src("CoreLang/theories/ErasedInference.v",8,"Simple type inference")　·　#src("ContextTyping/theories/CompletedChecking.v",333,"Function checking")]
+#pagebreak()
+#set text(size:10.5pt)
+#set par(leading:.78em,spacing:.72em)
+= Soundness of Result Separation
+#prop(supplement:[Soundness of Sep])[
+设 $Γ$ 和 $sep$ 良构。若 $"covers"(e,R)$ 且 $⌊Γ⌋ ⊢ e:"nat"$，则对每个满足 $Γ$ 的 well-formed world $m$，都有 $m ⊨ ⟦sep⟧(e)$。这里采用 completed executions 语义。
+]
+== Coverage lemma
+对任意 store $σ$，若 $"covers"(e,R)$，则
+$ σ ⊢ e ⇓ u ⇒ ∀ v. (σ ⊢ e ⇓ v ⇔ v ∈ R). quad "(1)" $
+对 $"covers"(e,R)$ 作 *induction on the derivation* [7]。Coin 的选择恰好给出列出的常量。Match 对选中的 branch 用 induction hypothesis，两条 branch 共享 $R$。
+
+Let 情形先对 evaluation derivation 作 *inversion* [7]。由 $σ ⊢ "let" x=q "in" t ⇓ u$ 得到
+$ ∃ w. quad σ ⊢ q ⇓ w ∧ σ ⊢ t[w\/x] ⇓ u. $
+由仓库的 opening 引理，$"covers"(t,R)$ 在代入 $w$ 后仍成立。固定上述 $w$，归纳假设保证每个 $v ∈ R$ 都能由 body 返回。反之，对任意完成的执行作同样的分解，归纳假设保证结果属于 $R$。
+
+== From coverage to the Cartesian product
+固定 $m$。由式 (1) 和 $R ⊆ ℕ$，所有返回值都是自然数。为证明第 2 章的第二个条件，记
+$ F(a,v) ⇔ ∃ σ ∈ m. quad σ bar.v_(\{h\}) = a ∧ σ ⊢ e ⇓ v . $
+在 *Completed executions* 下，Result Separation 要求 $F$ 等于其两个 projections 的 Cartesian product。
+$ ∀ a,v. quad F(a,v) ⇔ (∃ u. F(a,u)) ∧ (∃ b. F(b,v)). $
+左侧到右侧由 projection 的定义立刻得到。反向包含等价于以下 exchange property。
+$ ∀ a,b,u,v. quad F(a,u) ∧ F(b,v) ⇒ F(a,v). $
+设 $σ_1,σ_2$ 分别见证 $F(a,u),F(b,v)$。由式 (1) 先对 $σ_2$ 得 $v ∈ R$，再对 $σ_1$ 得 $σ_1 ⊢ e ⇓ v$。故第 2.4 节中可取 $σ_3=σ_1$。store 相同，执行路径可以不同。
+== Scope of the proof
+Sep 给出 body 的 judgment。依次使用三层 application certificate 即得 $"run"$ 的 completed judgment。式 (1) 以存在一次返回为前提，不能推出 must-termination。
+
+== A counterexample
+若把 $e_1$ 改为 $"ret" med 1$，固定 $p med l med h=(l ≥ h)$ 与 $l=2$。令 $σ_i$ 表示 $h=i$ 时的 store，$e'$ 为改动后的 body。由两条 branch 的结果集合可得
+$ \{v ∣ σ_1 ⊢ e' ⇓ v\} = \{0,1\}, quad \{v ∣ σ_3 ⊢ e' ⇓ v\} = \{1\}. $
+只取上述两份 store 组成 world。用 $i$ 简写 $σ_i$ 在 $\{h\}$ 上的 projection，则
+$ F(3,1) ∧ F(1,0) quad "but" quad ¬ F(3,0). $
+在 $h=3$ 时无法匹配 $0$，故 exchange property 失败。这两份 store 和已求出的结果集合构成反例。
+#refs[Sources　#src("ContextTyping/theories/BranchCoverage.v",18,"Opening")　·　#src("ContextTyping/theories/CompletedChecking.v",17,"Result Separation")　·　#src("ContextTyping/theories/CompletedChecking.v",186,"Function introduction")　·　#src("ContextTyping/theories/BranchCoverage.v",69,"Coverage soundness")]
+#pagebreak()
+#set text(size:11pt)
+#set par(leading:.83em,spacing:.76em)
+#let fiber = $\{l\}.\{sep\}$
+= G3 · PublicMinimum
+固定 public input $l$ 后，secret $h$ 可以改变计算路径。要验证 GNI，checker 必须说明另一条路径怎样返回同一个值。这里先看一个结果集合随 $l$ 改变的例子。
+== Step 1 · Read the target
+在 source semantics 中，$l ∈ ℕ$，$h ∈ ℤ$。以下用 $"natGen" med ()$ 表示任取自然数。令 $e_"G3"$ 为下式对应的 CoreLang term。
+$ &"if" l < h "then" ("let" t = "natGen" med () "in" "ret" med (l+t)) \
+ &"else" ("let" x = "natGen" med () "in" "ret" med max(l,x)). $
+仓库用自然数编码整数。下面两个例子的 typing judgments 使用编码后的 $num$，算术和结果集合则按 source values 书写。令 $Γ_3 = l:num, h:num$。
+$ Γ_3 ⊢ e_"G3" ⇐ fiber . $
+外层 fiber type 固定 $l$，内层 Result Separation 比较 $h$。checker 检查 context 和 target 的 well-formedness、erasure 及变量作用域，再生成以下 verification condition。
+== Step 2 · Match an execution in the same fiber
+用 $σ_i$ 表示输入 $(l_i,h_i)$。在 completed executions 模式下，以下是本例所用的充分条件。对任意 $σ_1,σ_2,v$，要求
+$ l_1=l_2 ∧ (σ_1 ⊢ e_"G3" ⇓ v) quad ⇒ quad (σ_2 ⊢ e_"G3" ⇓ v) . $
+令 $l=l_1=l_2$。由第一次执行可知 $v ≥ l$，因为 $l+t ≥ l$ 且 $max(l,x) ≥ l$。接着按第二次执行的 guard 构造 witness。
+#align(center,table(columns:3,align:center,stroke:none,column-gutter:14pt,
+table.hline(stroke:.6pt),[Guard],[Matching draw],[Result],table.hline(stroke:.3pt),
+[$l<h_2$],[$t=v-l ∈ ℕ$],[$l+(v-l)=v$],
+[$h_2 ≤ l$],[$x=v ∈ ℕ$],[$max(l,v)=v$],table.hline(stroke:.6pt)))
+例如 $l=3$，$h_1=2$ 时选 $x=8$ 返回 $8$。换成 $h_2=7$ 后进入另一条 branch，选 $t=5$ 即可匹配。
+== Step 3 · Discharge the target
+记 $r^ν_(h,l)$ 为固定 $(h,l)$ 后所有返回值组成的 output capability。返回值的下界与 witness 合起来给出
+$ ∀ l ∈ ℕ. ∀ h ∈ ℤ. quad r^ν_(h,l) = \{ [ν ↦ v] ∣ v ∈ ℕ ∧ v ≥ l \}. $
+每个 $l$ 对应一个共同的 output capability。$l=3$ 时可返回 $3$，$l=5$ 时却不能，所以第 2.5 节的全局 $R$ 不存在。在第 8.1 节的静态前提下，checker 用下面的规则得到 *Verified*。
+$ rule(∀ σ_1 \, σ_2 \, v. quad l_1=l_2 ∧ (σ_1 ⊢ e_"G3" ⇓ v) ⇒ (σ_2 ⊢ e_"G3" ⇓ v),Γ_3 ⊢ e_"G3" ⇐ fiber) $
+#refs[Sources　#src("ContextTyping/examples/PublicMinimum.v",12,"G3 target and verdict")　·　#src("ContextTyping/examples/FirstOrderNI.v",38,"G3 exact range")　·　#src("ContextTyping/theories/IntegerChoices.v",339,"Fiber coverage")　·　#src("ContextTyping/theories/IntegerChoices.v",393,"Checking")]
+#pagebreak()
+= G1 · UnboundedInteger
+G1 把 secret 直接加到输出上。要判断观察者能否据此排除某个 $h$，可以先指定想观察的结果 $v$，再检查每个 $h$ 下能否构造出这个结果。
+== Step 1 · Read the target
+设 $h ∈ ℤ$。用 $y$ 表示一次任取整数的结果。对这一选择，正数、零和负数均可达。令 $e_"G1"$ 表示 G1 的 open term。其 source semantics 为
+$ [h ↦ a] ⊢ e_"G1" ⇓ v quad ⇔ quad ∃ y ∈ ℤ. quad a+y=v. $
+这里只有一个输入。令 $Γ_1=h:num$，检查目标为
+$ Γ_1 ⊢ e_"G1" ⇐ sep . $
+本例没有需要固定的 public input。通过与 G3 相同的静态检查后，checker 对任意两个 secret 生成 matching obligation，无需附加 $l_1=l_2$。
+== Step 2 · Construct a matching draw
+记 $σ_i=[h ↦ h_i]$。展开求值关系，得到下面两个等价的表述。
+$ &∀ h_1,h_2,v ∈ ℤ. quad (σ_1 ⊢ e_"G1" ⇓ v) ⇒ (σ_2 ⊢ e_"G1" ⇓ v), \
+ &∀ h_1,h_2,v ∈ ℤ. quad (∃ y_1 ∈ ℤ. h_1+y_1=v) ⇒ (∃ y_2 ∈ ℤ. h_2+y_2=v). $
+令 $y_2=v-h_2$。由于 $y_2 ∈ ℤ$，该选择合法。代回第二次执行得到
+$ h_2+y_2=h_2+(v-h_2)=v. $
+#eg[固定 $v=10$。若 $h_1=3$，可以选 $y_1=7$。若 $h_2=15$，就要选 $y_2=−5$。若只允许自然数选择，这个 witness 会失效。]
+== Step 3 · Discharge the target
+对任意 $h$，每个整数都能由一次执行返回，故所有 secret 共享同一个 output capability。
+$ ∀ h ∈ ℤ. quad r^ν_h = \{[ν ↦ v] ∣ v ∈ ℤ\}. $
+在第 9.1 节的静态前提下，checker 用下面的规则得到 *Verified*。
+$ rule(∀ σ_1 \, σ_2 \, v. quad (σ_1 ⊢ e_"G1" ⇓ v) ⇒ (σ_2 ⊢ e_"G1" ⇓ v),Γ_1 ⊢ e_"G1" ⇐ sep) $
+这里的 witness 依赖 $h$，可达结果集合却与 $h$ 无关。第 5 章的规则只识别特定语法形态，无法从含自由变量的加法直接推导这个集合。
+
+*与 G3 对照。* G1 可以匹配任意两个输入。G3 只需在同一 public fiber 内匹配。两个例子都通过构造 matching draw 完成检查，无需枚举所有返回值。仓库记录的 *Total correctness* 结果均为 *Unknown*。这只说明该模式未作出判定。
+#refs[Sources　#src("ContextTyping/examples/UnboundedInteger.v",12,"G1 target and verdict")　·　#src("ContextTyping/examples/FirstOrderNI.v",19,"G1 exact range")　·　#src("ContextTyping/theories/IntegerChoices.v",159,"Choice coverage")　·　#src("ContextTyping/theories/IntegerChoices.v",205,"Matching draw")]
+#pagebreak()
+#set text(size:11.2pt)
+#set par(leading:.92em,spacing:1em)
+#show link: set text(fill:defemphcolor)
+#heading(numbering:none)[References and terminology]
+文中方括号指向下列论文。点击标题可查看原文，页码按所链接 PDF 的文件页序计。讲义中的 Sep、Coin、Match 和 Let 按仓库的定义整理，具体文件见各页 Sources。
+
+#v(10pt)
+[1] Jana Dunfield and Neel Krishnaswami. #link("https://arxiv.org/pdf/1908.05839")[*Bidirectional Typing*]. PDF pp. 1, 12, 26, 32.
+
+第 1 页以输入和输出区分 typing judgments。第 12 页讨论 expected type 的传递，第 26 页使用 mode-switch rule，第 32 页区分 soundness 和 completeness。
+
+#v(10pt)
+[2] Matthieu Sozeau. #link("https://arxiv.org/pdf/2107.07670")[*Touring the MetaCoq Project*]. PDF pp. 5, 11.
+
+第 5 页列出常量的 δ-reduction。第 11 页讨论 convertibility 检查。第 2.2 节只用展开定义这一特例。
+
+#v(10pt)
+[3] Alejandro Díaz-Caro, Giulio Manzonetto and Michele Pagani. #link("https://arxiv.org/pdf/1312.4507")[*Call-by-Value Non-determinism in a Linear Logic Type Discipline*]. PDF p. 2.
+
+论文区分 may-convergence 和 must-convergence。本文的求值关系还记录每条完成路径所返回的值。
+
+#v(10pt)
+[4] Michael R. Clarkson and Fred B. Schneider. #link("https://www.cs.cornell.edu/fbs/publications/Hyperproperties.pdf")[*Hyperproperties*]. PDF p. 7, Eq. (2.5).
+
+GNI 约束一组 traces，要求对任意两条 trace 存在一条匹配的 trace。
+
+#v(10pt)
+[5] Michael R. Clarkson et al. #link("https://arxiv.org/pdf/1401.4492")[*Temporal Logics for Hyperproperties*]. PDF pp. 6, 12.
+
+式 (7) 使用 $∀∀∃$。其中第三条 trace 匹配第一条的 high inputs 和第二条的 low observations。第 2.4 节给出仓库中只观察 secret 与返回值的版本。
+
+#v(10pt)
+[6] Andrei Sabelfeld and Andrew C. Myers. #link("https://www.cs.cornell.edu/andru/papers/jsac/sm-jsac03.pdf")[*Language-Based Information-Flow Security*]. PDF pp. 2, 4, 7.
+
+分别讨论 implicit flows、输入在 low values 上的一致性，以及用可能的最终值集合表述 possibilistic security。
+
+#v(10pt)
+[7] Arthur Charguéraud. #link("https://www.chargueraud.org/research/2009/ln/main.pdf")[*The Locally Nameless Representation*]. PDF pp. 5–7, 18, 24–26.
+
+论文介绍 variable opening、big-step semantics、induction on the typing derivation 和 inversion。第 7 章把这些证明方法分别用于 coverage 和 evaluation。

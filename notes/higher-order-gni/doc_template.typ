@@ -79,7 +79,7 @@
   supplement: heading,
   padding: (top: 0.45em, bottom: 0.45em),
   separator: [#h(0.5em)],
-  titlefmt: title => text(font: hei-fonts, emphcolor, weight: "bold")[#h(-2em) #title],
+  titlefmt: title => text(font: hei-fonts, emphcolor, weight: "bold")[ #title],
   namefmt: name => text(font: hei-fonts, emphcolor, weight: "bold")[（#name）],
   bodyfmt: body => [
     #if body-font != none {
@@ -104,7 +104,7 @@
   identifier,
   base,
   base_level,
-  (name, number, body, companion: none, companion-label: "证明", qed: false) => {
+  (name, number, body, companion: none, companion-label: "Proof", qed: false) => {
     let title = heading
     if number != none {
       title += number
@@ -124,7 +124,7 @@
           block(width: 100%, fill: blockcolor, inset: (x: 1.2em, y: 0.8em), breakable: true)[
             #set list(marker: (text(emphcolor)[•]))
             #set enum(numbering: n => text(emphcolor)[#n])
-            #text(font: hei-fonts, emphcolor, weight: "bold")[#h(-2em)#title]
+            #text(font: hei-fonts, emphcolor, weight: "bold")[#title]
             #if name != none [
               #text(font: hei-fonts, emphcolor, weight: "bold")[（#name）]
             ]
@@ -134,7 +134,7 @@
           ],
           if companion != none {
             block(width: 100%, fill: white, inset: (x: 1.2em, y: 0.8em), breakable: true)[
-              #h(-2em)
+
               #set text(font: kai-fonts, style: "normal")
               #set list(marker: (strong[•]))
               #text(emphcolor, weight: "bold")[#companion-label]
@@ -178,13 +178,13 @@
 #let defblockcolor = rgb(220, 227, 248)
 #let defemphcolor = rgb(31, 119, 184)
 
-#let definition-env = make-boxed-theorem("definition", "定义", defblockcolor, defemphcolor)
+#let definition-env = make-boxed-theorem("definition", "Definition ", defblockcolor, defemphcolor)
 #let def(term, supplement: none) = definition-env(supplement)[#term]
 
 #let rmblockcolor = rgb(255, 237, 193)
 #let rmemphcolor = rgb(215, 94, 106)
 
-#let remark-env = make-boxed-theorem("remark", "注记", rmblockcolor, rmemphcolor)
+#let remark-env = make-boxed-theorem("remark", "Remark ", rmblockcolor, rmemphcolor)
 #let rm(term, supplement: none) = remark-env(supplement)[#term]
 
 #let conjblockcolor = rgb(255, 213, 206)
@@ -197,7 +197,7 @@
 
 #let example-env = make-boxed-theorem(
   "example",
-  "例",
+  "Example ",
   white,
   egemphcolor,
   stroke: (y: (paint: egemphcolor, thickness: 1pt, dash: "dashed")),
@@ -212,33 +212,33 @@
 #let theorem-env = make-companion-theorem("theorem", "定理", thmblockcolor, thmemphcolor)
 #let corollary-env = make-companion-theorem("theorem", "推论", thmblockcolor, thmemphcolor)
 #let lemma-env = make-companion-theorem("theorem", "引理", thmblockcolor, thmemphcolor)
-#let proposition-env = make-companion-theorem("theorem", "命题", thmblockcolor, thmemphcolor)
+#let proposition-env = make-companion-theorem("theorem", "Proposition ", thmblockcolor, thmemphcolor)
 
 #let thm(heading, proof: none, supplement: none) = theorem-env(
   supplement,
   companion: proof,
-  companion-label: "证明",
+  companion-label: "Proof",
   qed: true,
 )[#heading]
 
 #let coro(heading, proof: none, supplement: none) = corollary-env(
   supplement,
   companion: proof,
-  companion-label: "证明",
+  companion-label: "Proof",
   qed: true,
 )[#heading]
 
 #let lemma(heading, proof: none, supplement: none) = lemma-env(
   supplement,
   companion: proof,
-  companion-label: "证明",
+  companion-label: "Proof",
   qed: true,
 )[#heading]
 
 #let prop(heading, proof: none, supplement: none) = proposition-env(
   supplement,
   companion: proof,
-  companion-label: "证明",
+  companion-label: "Proof",
   qed: true,
 )[#heading]
 
