@@ -382,10 +382,29 @@ extensionality dependencies of the persistent-context projection theorem.
 `IntegerChoices.choice_term_exact` establishes both directions of the
 open CoreLang semantics for deterministic integer leaves, conditional
 branches, divergence and unbounded signed draws. Each draw executes
-`op_natGen`; the signed decoder covers every natural code. The positive
-rule inverts a unit-slope affine observation and reconstructs the
-quantified coverage proof in Rocq. The negative rule replays two supplied
-draw sequences and separately proves that *every* draw at the first input
+`op_natGen`. The signed decoder covers every natural code. For positive
+separation checks, `ChoiceRanges.checks_exact` proves both directions
+of an image equivalence. When a continuation may block, each legal
+sample gets a checked image that can be empty. A witness must produce
+the requested result on a completing path. For translations, the checker
+evaluates each returning branch at sample zero to propose offsets. It
+checks each proposed witness against the draw domain, the original guards
+and the requested output. Even when every branch returns, different
+results may require different inverses. For example, returning `d + 1`
+for negative signed samples and `d + 2` otherwise produces every integer
+except 1. The checker can use `z - 1` for `z <= 0` and `z - 2` for `z >= 2`.
+Unused draws can yield a singleton image. For a deterministic return
+function, the checker can also propose the set of allowed fixed points.
+It must prove that every output is an allowed fixed point and that each
+such point is reachable. This covers signed draws followed by a minimum
+or maximum with a public bound. A conditional can check a
+common image under both guards or select a different image per branch.
+Both strategies must establish `ChoiceRanges.stable_on` for the public
+columns.
+[G1 and G3 derivations](compositional-integer-choices.md) show the
+connection to the generated VC and the review regressions.
+The negative rule replays two supplied draw sequences and separately
+proves that *every* draw at the first input
 misses the second observation. A draw leading to divergence contributes
 no completed output.
 
@@ -403,8 +422,9 @@ equivalences with their original source computations for all signed inputs.
 | G1 | Verified, 0.031 s | Unknown, 0.054 s |
 | G2 | Refuted, 0.211 s | Refuted, 0.319 s |
 
-Times include elaborating, proving and closing the assertions with Rocq
-9.1.1. The core operational proof is closed under the global context.
+These historical timings include elaborating, proving and closing the
+assertions with Rocq 9.1.1 before the local image rules were introduced.
+The core operational proof is closed under the global context.
 G1's world-level coverage uses inherited proof irrelevance. G2's
 counterexample additionally uses the existing functional and propositional
 extensionality assumptions. No solver axioms were introduced.
@@ -423,12 +443,15 @@ The low input is an unsigned natural and high is a signed integer. The
 verified `natural_integer` conversion preserves the former before signed
 comparison. In both branches `op_natGen` supplies an unbounded natural
 draw. One branch adds it to low; the other returns the maximum of the draw
-and low. The matching proof reconstructs a nonnegative witness and checks
-the complete branch condition and result. `source_observations` is an
-equivalence with the original ForEx computation for every natural low and
-signed high. The completed assertion took 0.249 s in Rocq 9.1.1 and the
-total-mode Unknown took 0.002 s. Both operational conversion theorems are
-closed under the global context. The world-level coverage and source
+and low. The first branch proposes the interval starting at low.
+The checker verifies both branches against it. For an observation z in
+the interval, the respective witnesses are z minus low and z. The public
+equality transfers interval membership between input rows.
+`source_observations` is an equivalence with the original ForEx
+computation for every natural low and signed high. Before the local
+image rules, the completed assertion took 0.249 s in Rocq 9.1.1 and
+the total-mode Unknown took 0.002 s. Both operational conversion
+theorems are closed under the global context. The world-level coverage and source
 correspondence use inherited proof irrelevance.
 
 ### Modular state/effect checking for the lambda service

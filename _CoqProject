@@ -238,3 +238,5 @@ ContextTyping/theories/SecurityChecker.v
 ContextTyping/examples/CheckerAPI.v
 ContextTyping/examples/SharedMaskCheck.v
 ContextTyping/examples/CheckerOrderImport.v
+ContextTyping/examples/ChoiceRangeControls.v
+ContextTyping/examples/ChoiceRangeComposition.v

@@ -74,9 +74,9 @@ Each named assertion checks the original context, term, and target. The script e
 | H7 | `ReentrantSchedule.open_program_refuted` | Proposed schedules and inputs 2 and 0. Replay reaches the parent read of 0 and excludes it at secret 2 across all possible completions. |
 | H8 | `ServiceEffects.open_service_checked` | Two abstract curried callbacks, related intermediate states and a public observer for the returned boolean and final public state. Private state may differ. |
 | H9 | `CallbackSelection.secret_selection` | Two independently preserving closures may differ across runs. The client chooses under a private guard and applies the selected closure. |
-| G1 | `UnboundedInteger.shift_verified` | Unbounded signed draw. For target result o and high h, choose o − h. No supplied witness or exact function contract. |
+| G1 | `UnboundedInteger.shift_verified` | The signed draw covers all integers. The local inverse for o is o − h. [Checked derivation](compositional-integer-choices.md) |
 | G2 | `UnboundedInteger.bounded_refuted` | Two proposed input/draw pairs at highs 10 and 11. The checked upper bound excludes output 20 at 10, although it is reachable at 11. |
-| G3 | `PublicMinimum.conditional_separation` | Natural draw and a reconstructed matching execution in the same public fiber. No independence premise on the entire input world. |
+| G3 | `PublicMinimum.conditional_separation` | Both natural-draw branches cover the interval starting at the public minimum. Public equality transfers the bound. [Missing-premise tests](../ContextTyping/examples/ChoiceRangeControls.v) |
 | G4 | `FlipBit.complete_function_checked` | Both binders are checked. The two branches offer the same two results in opposite orders, so matching choices can differ. |
 | G5 | `CoinAddition.complete_function_refuted` | Both binders are checked. Supplied coin schedules distinguish two secrets at the same public argument. One output has no matching execution. |
 | G6 | `P4GNI.open_program_checked` | Structural coverage proves both inclusions for the signed comparison and the two orders of the coin. No annotation. |
