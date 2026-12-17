@@ -386,10 +386,13 @@ branches, divergence and unbounded signed draws. Each draw executes
 separation checks, `ChoiceRanges.checks_exact` proves both directions
 of an image equivalence. When a continuation may block, each legal
 sample gets a checked image that can be empty. A witness must produce
-the requested result on a completing path. For a translation on a
-potentially blocked path, the checker evaluates the return expression
-at sample zero to propose an offset. It checks the inverse sample
-against the draw domain, the original guards and the requested output.
+the requested result on a completing path. For translations, the checker
+evaluates each returning branch at sample zero to propose offsets. It
+checks each proposed witness against the draw domain, the original guards
+and the requested output. Even when every branch returns, different
+results may require different inverses. For example, returning `d + 1`
+for negative signed samples and `d + 2` otherwise produces every integer
+except 1. The checker can use `z - 1` for `z <= 0` and `z - 2` for `z >= 2`.
 Unused draws can yield a singleton image. For a deterministic return
 function, the checker can also propose the set of allowed fixed points.
 It must prove that every output is an allowed fixed point and that each

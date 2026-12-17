@@ -202,6 +202,83 @@ Example split_shift_image r :
   ChoiceRanges.checks r split_shift (fun z => (z <= -2 \/ 1 <= z <= 10)%Z).
 Proof. derive_choice_range. Qed.
 
+(** At threshold k, the left arm reaches every z <= k using d = z-1.
+    The right arm reaches every z >= k+2 using d = z-2. *)
+Definition piecewise_body threshold :=
+  WhenLess (IVar G3.draw) threshold
+    (Emit (IAdd (IVar G3.draw) (ILit 1)))
+    (Emit (IAdd (IVar G3.draw) (ILit 2))).
+Definition piecewise_shift threshold := DrawInteger G3.draw (piecewise_body threshold).
+
+Example piecewise_shift_image r :
+  ChoiceRanges.checks r (piecewise_shift (ILit 0)) (fun z => (z <= 0 \/ 2 <= z)%Z).
+Proof. derive_choice_range. Qed.
+
+Example piecewise_shift_coverage : fiber_coverage_vc {[G3.low]} (piecewise_shift (ILit 0)).
+Proof. check_choice_image. Qed.
+
+Example piecewise_shift_verified :
+  API.verdict CompletedExecutions G3.environment
+    (choice_term (piecewise_shift (ILit 0))) G3.target = Verified.
+Proof. reflexivity. Qed.
+
+Definition wrapped_piecewise_shift := DrawInteger G3.draw
+  (WhenLess (ILit 0) (ILit 0) Block (piecewise_body (ILit 0))).
+
+Example wrapped_piecewise_shift_outputs r v :
+  choice_outputs r wrapped_piecewise_shift v <-> choice_outputs r (piecewise_shift (ILit 0)) v.
+Proof. reflexivity. Qed.
+
+Example wrapped_piecewise_shift_verified :
+  API.verdict CompletedExecutions G3.environment (choice_term wrapped_piecewise_shift) G3.target = Verified.
+Proof. reflexivity. Qed.
+
+Definition piecewise_shift_expr := DrawInteger G3.draw
+  (Emit (IIfLess (IVar G3.draw) (ILit 0)
+    (IAdd (IVar G3.draw) (ILit 1)) (IAdd (IVar G3.draw) (ILit 2)))).
+
+Example piecewise_shift_expr_term :
+  choice_term piecewise_shift_expr = choice_term (piecewise_shift (ILit 0)).
+Proof. reflexivity. Qed.
+
+Example piecewise_shift_expr_verified :
+  API.verdict CompletedExecutions G3.environment (choice_term piecewise_shift_expr) G3.target = Verified.
+Proof. reflexivity. Qed.
+
+Example public_piecewise_shift_image r :
+  ChoiceRanges.checks r (piecewise_shift (IVar G3.low))
+    (fun z => (z <= r G3.low \/ r G3.low + 2 <= z)%Z).
+Proof. derive_choice_range. Qed.
+
+Example public_piecewise_shift_coverage :
+  fiber_coverage_vc {[G3.low]} (piecewise_shift (IVar G3.low)).
+Proof. check_choice_image. Qed.
+
+Example public_piecewise_shift_verified :
+  API.verdict CompletedExecutions G3.environment
+    (choice_term (piecewise_shift (IVar G3.low))) G3.target = Verified.
+Proof. reflexivity. Qed.
+
+Example secret_piecewise_shift_image r :
+  ChoiceRanges.checks r (piecewise_shift (IVar G3.high))
+    (fun z => (z <= r G3.high \/ r G3.high + 2 <= z)%Z).
+Proof. derive_choice_range. Qed.
+
+Example secret_piecewise_shift_unstable :
+  ~ fiber_coverage_vc {[G3.low]} (piecewise_shift (IVar G3.high)).
+Proof.
+  intro cover. specialize (cover (fun _ => 0%Z) (bind_integer (fun _ => 0%Z) G3.high 1%Z)
+    1%Z ltac:(intros x Hx; apply elem_of_singleton in Hx; subst; reflexivity)).
+  rewrite (ChoiceRanges.checks_exact _ _ _ (secret_piecewise_shift_image _) _),
+          (ChoiceRanges.checks_exact _ _ _ (secret_piecewise_shift_image _) _) in cover.
+  change ((1 <= 1 \/ 1 + 2 <= 1) -> (1 <= 0 \/ 0 + 2 <= 1))%Z in cover. lia.
+Qed.
+
+Example secret_piecewise_shift_unknown :
+  API.verdict CompletedExecutions G3.environment
+    (choice_term (piecewise_shift (IVar G3.high))) G3.target = Unknown.
+Proof. reflexivity. Qed.
+
 (** With the same cap, a public translation preserves stability within
     the fiber. A secret translation can change its upper endpoint. *)
 Definition shifted_cap k := DrawInteger G3.draw

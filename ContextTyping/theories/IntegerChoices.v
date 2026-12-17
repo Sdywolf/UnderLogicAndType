@@ -371,9 +371,9 @@ Qed.
 (** The target supplies an expected image to both arms. An input let
     specializes the row. A draw let consumes the synthesized continuation:
     its first VC checks every allowed sample; its second constructs an
-    allowed inverse image for each requested output. For a continuation
-    that may block, [CheckDrawImage] first verifies a possibly empty
-    output predicate [B d] for each allowed sample [d]. *)
+    allowed inverse image for each requested output. [CheckDrawImage]
+    instead checks a possibly empty output predicate [B d] per allowed
+    sample, so different returning arms may supply different inverses. *)
 Inductive checks (r : atom -> Z) : integer_choice -> (Z -> Prop) -> Prop :=
 | CheckEmit e Q :
     (forall z, z = integer_denote r e <-> Q z) -> checks r (Emit e) Q
@@ -421,9 +421,15 @@ Qed.
 (** Each returning path proposes an offset for inverting a translation of the
     draw. Evaluate its expression with the draw bound to zero, ignoring guards
     only while collecting proposals. Nested draws require further samples. *)
+Fixpoint expression_offsets (r : atom -> Z) e : list Z :=
+  match e with
+  | IIfLess _ _ yes no => expression_offsets r yes ++ expression_offsets r no
+  | _ => [integer_denote r e]
+  end.
+
 Fixpoint return_offsets (r : atom -> Z) body : list Z :=
   match body with
-  | Emit e => [integer_denote r e]
+  | Emit e => expression_offsets r e
   | WhenLess _ _ yes no => return_offsets r yes ++ return_offsets r no
   | BindChoice y (NaturalInput a) b =>
       return_offsets (bind_integer r y (Z.of_nat (encode_nat (operand_denote r a)))) b
@@ -440,6 +446,18 @@ Definition partial_candidate r x src body (z : Z) : Prop :=
 Lemma partial_candidate_witness r x src body z : partial_candidate r x src body z ->
   exists d, source_allows r src d /\ sample_choice (bind_integer r x d) body [] = Some z.
 Proof. unfold partial_candidate. rewrite List.Exists_exists. firstorder. Qed.
+
+(** For a synthesized continuation the same branch witnesses discharge the
+    inverse VC of [CheckDraw], using the exact observation of each sample. *)
+Lemma partial_point_witness r x src body e z :
+  synth_point body = Some e -> partial_candidate r x src body z ->
+  exists d, source_allows r src d /\ z = integer_denote (bind_integer r x d) e.
+Proof.
+  intros point candidate.
+  destruct (partial_candidate_witness _ _ _ _ _ candidate) as [d [allowed sampled]].
+  exists d. split; [exact allowed|].
+  apply (synth_point_exact _ _ point), (sample_choice_sound body _ [] z), sampled.
+Qed.
 
 Definition uses_sample x e := bool_decide (x ∈ fv_tm (integer_term e)).
 
@@ -463,10 +481,10 @@ Definition fixed_point_candidate r x src e (z : Z) : Prop :=
   source_allows r src z /\ z = integer_denote (bind_integer r x z) e.
 
 (** First propose the same image for both arms. If the active arm matters,
-    [use_guards] retains its guard in the candidate. A deterministic
-    continuation lets [draw_image] propose a range for the whole draw. *)
-Fixpoint candidate_using (use_guards : bool)
-    (draw_image : (atom -> Z) -> atom -> integer_source -> int_expr -> Z -> Prop) r p : Z -> Prop :=
+    [use_guards] retains its guard in the candidate. [draw_image] proposes
+    an image for a draw from its entire continuation. *)
+Fixpoint candidate_with_draw (use_guards : bool)
+    (draw_image : (atom -> Z) -> atom -> integer_source -> integer_choice -> Z -> Prop) r p : Z -> Prop :=
   match p with
   | Emit e => fun z => z = integer_denote r e
   | Block => fun _ => False
@@ -475,23 +493,27 @@ Fixpoint candidate_using (use_guards : bool)
       | false =>
           match synth_point (WhenLess a b yes no) with
           | Some e => fun z => z = integer_denote r e
-          | None => candidate_using use_guards draw_image r yes
+          | None => candidate_with_draw use_guards draw_image r yes
           end
       | true => fun z =>
           match Z.ltb (operand_denote r a) (operand_denote r b) with
-          | true => candidate_using use_guards draw_image r yes z
-          | false => candidate_using use_guards draw_image r no z
+          | true => candidate_with_draw use_guards draw_image r yes z
+          | false => candidate_with_draw use_guards draw_image r no z
           end
       end
   | BindChoice x (NaturalInput a) body =>
-      candidate_using use_guards draw_image
+      candidate_with_draw use_guards draw_image
         (bind_integer r x (Z.of_nat (encode_nat (operand_denote r a)))) body
-  | BindChoice x src body =>
-      match synth_point body with
-      | Some e => draw_image r x src e
-      | None => partial_candidate r x src body
-      end
+  | BindChoice x src body => draw_image r x src body
   end.
+
+Definition candidate_using use_guards
+    (draw_image : (atom -> Z) -> atom -> integer_source -> int_expr -> Z -> Prop) :=
+  candidate_with_draw use_guards (fun r x src body =>
+    match synth_point body with
+    | Some e => draw_image r x src e
+    | None => partial_candidate r x src body
+    end).
 
 Definition candidate_with use_guards depends :=
   candidate_using use_guards (interval_candidate depends).
@@ -518,10 +540,11 @@ End ChoiceRanges.
 
 Ltac simplify_choice_image :=
   cbn [ChoiceRanges.candidate ChoiceRanges.candidate_with ChoiceRanges.candidate_using
-       ChoiceRanges.synth_point ChoiceRanges.interval_candidate ChoiceRanges.fixed_point_candidate] in *;
+       ChoiceRanges.candidate_with_draw ChoiceRanges.synth_point ChoiceRanges.interval_candidate
+       ChoiceRanges.fixed_point_candidate] in *;
   unfold ChoiceRanges.interval_candidate, ChoiceRanges.fixed_point_candidate,
          ChoiceRanges.partial_candidate in *;
-  cbn [ChoiceRanges.return_offsets app map] in *;
+  cbn [ChoiceRanges.return_offsets ChoiceRanges.expression_offsets app map] in *;
   repeat rewrite List.Exists_cons in *; try rewrite List.Exists_nil in *;
   cbn [sample_choice source_allows integer_denote operand_denote] in *;
   repeat (
@@ -537,6 +560,12 @@ Ltac simplify_choice_image :=
 
 Ltac solve_choice_arithmetic :=
   simplify_choice_image;
+  try assumption;
+  (* A member of the candidate image needs just one witness. Split that
+     disjunction before considering the guards of its individual paths. *)
+  repeat match goal with
+  | H : (_ /\ _ = Some _) \/ _ |- _ => destruct H as [[? ?]|?]; try contradiction
+  end;
   repeat match goal with
   | |- context [Z.ltb ?a ?b] => destruct (Z.ltb_spec a b)
   | H : context [Z.ltb ?a ?b] |- _ => destruct (Z.ltb_spec a b)
@@ -562,9 +591,12 @@ Ltac check_choice_node :=
         |intros; solve_choice_arithmetic
         |let z := fresh "result" in intros z ?;
          let offset := constr:(integer_denote (bind_integer r x 0%Z) e) in
-         first [exists z; split; solve_choice_arithmetic
+         let inverse := constr:(ChoiceRanges.partial_point_witness r x src body e z eq_refl) in
+         first [apply inverse; assumption
+               |exists z; split; solve_choice_arithmetic
                |exists (z - offset)%Z; split; solve_choice_arithmetic
-               |exists (offset - z)%Z; split; solve_choice_arithmetic]]
+               |exists (offset - z)%Z; split; solve_choice_arithmetic
+               |apply inverse; solve_choice_arithmetic]]
       | None =>
         let B := constr:(fun d z => sample_choice (bind_integer r x d) body [] = Some z) in
         apply (ChoiceRanges.CheckDrawImage r x src body B Q);
@@ -574,10 +606,16 @@ Ltac check_choice_node :=
       end
   end.
 
+(* Simplify a shared image once before passing it to the subgoals. Keep
+   branch candidates intact so membership can supply the inverse directly. *)
 Ltac derive_choice_range :=
-  lazymatch goal with |- ChoiceRanges.checks _ ?p _ =>
-    let tree := choice_tree p in change p with tree
-  end; simplify_choice_image; check_choice_node.
+  lazymatch goal with |- ChoiceRanges.checks _ ?p ?Q =>
+    let tree := choice_tree p in change p with tree;
+    lazymatch Q with
+    | context [ChoiceRanges.partial_candidate] => idtac
+    | _ => simplify_choice_image
+    end
+  end; check_choice_node.
 
 Ltac check_choice_image_with tree image :=
   lazymatch goal with
@@ -609,15 +647,16 @@ Ltac check_choice_image :=
     lazymatch policies with
     | ?policy :: ?rest =>
         let image := eval cbn [ChoiceRanges.candidate ChoiceRanges.candidate_with
-          ChoiceRanges.candidate_using ChoiceRanges.synth_point ChoiceRanges.interval_candidate
-          ChoiceRanges.fixed_point_candidate] in (fun r => policy r tree) in
+          ChoiceRanges.candidate_using ChoiceRanges.candidate_with_draw ChoiceRanges.synth_point
+          ChoiceRanges.interval_candidate ChoiceRanges.fixed_point_candidate] in (fun r => policy r tree) in
         tryif seen image images then search rest images else
           first [check_choice_image_with tree image | search rest constr:(image :: images)]
     end in
   search constr:([ChoiceRanges.candidate;
                   ChoiceRanges.candidate_with true ChoiceRanges.uses_sample;
                   ChoiceRanges.candidate_with true (fun _ _ => false);
-                  ChoiceRanges.candidate_using true ChoiceRanges.fixed_point_candidate])
+                  ChoiceRanges.candidate_using true ChoiceRanges.fixed_point_candidate;
+                  ChoiceRanges.candidate_with_draw true ChoiceRanges.partial_candidate])
          constr:(@nil ((atom -> Z) -> Z -> Prop)).
 
 Ltac check_choice_separation :=
