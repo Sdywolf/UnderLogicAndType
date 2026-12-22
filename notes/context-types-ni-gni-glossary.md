@@ -162,13 +162,14 @@ $$
 | --- | --- | --- |
 | $\mathrm{FV}(\phi)$，`qual_vars` | 声明支持集 · declared support set | 限定词声明观察的变量集合，可以包含不影响谓词真值的变量。精化类型绑定 $\nu$，外部支持为 $\mathrm{FV}(\phi)\setminus\lbrace\nu\rbrace$。 |
 | $X.\lbrace\phi\rbrace$ | 限定词的 dot · qualifier padding | `qual_pad` 将支持扩大为 $X\cup\mathrm{FV}(\phi)$，仍在原支持的投影上判定 $\phi$。例如 $\lbrace l\rbrace.\lbrace\top\rbrace$ 保留 $l$ 的绑定，允许任意取值。 |
-| $X.\lbrace\tau\rbrace$ | 类型的 dot · fiber type | 对每个 $\eta\in r\vert_X$，在 $\mathrm{Fib}(r,X,\eta)$ 中检查代入 $\eta$ 后的整个内部类型解释。对应 `CTDot X T`。 |
+| $X.\lbrace\tau\rbrace$ | 纤维类型 · dot type / fiber type | 对每个 $\eta\in r\vert_X$，在 $\mathrm{Fib}(r,X,\eta)$ 中检查代入 $\eta$ 后的整个内部类型解释。对应 `CTDot X T`。 |
 | $R_e(r)$ | 完整结果资源 · result resource | 每行保留完整输入 $\sigma\in r$ 和一个可达结果，结果变量 $\nu$ 取新鲜变量。全定义性保证该资源非空。 |
 | $\ast_X\lbrace\tau\rbrace$ | 结果分离类型 · result separation type | 在整个当前资源上检查 $\tau$，并要求每个 $X$ 赋值能与每个可达结果共同出现。对应 `CTResultSep X T`。 |
 | `CTIndexed op X T` | 带索引的类型 · indexed type | Rocq 用 `FiberDot` 与 `ResultSep` 区分两种操作。$X$ 在当前绑定深度良构。两者都保留 $\lfloor\tau\rfloor$，外部支持均为 $X\cup\mathrm{FV}(\tau)$。 |
 | $O_b$，$\tau_{\top,b}$ | 无额外结果限制的 Over 类型 | 都表示 $\lbrace\nu:b\mid\top\rbrace$。该类型保留基础类型约束。 |
 | $\mathsf{Low}_b$ | 公开结果类型 · low result type | $\Box O_b$。当前资源上的全部返回值一致，具体取值可以随资源改变。 |
-| $\mathsf{NI}_b(l)$ | NI 结果类型 · NI result type | $\lbrace l\rbrace.\lbrace\mathsf{Low}_b\rbrace$。在每个公开输入纤维内要求返回值一致。不同纤维可以有不同的结果。 |
+| $\lbrace l\rbrace.\lbrace\Box O_b\rbrace$ | NI 结果类型 · dot type | 固定公开输入 $l$，在每个纤维内要求所有返回值一致。文稿也记作 $\mathsf{NI}_b(l)$。 |
+| $\lbrace l\rbrace.\lbrace\ast_{\lbrace h\rbrace}\lbrace O_b\rbrace\rbrace$ | GNI 结果类型 · dot type + result separation | 外层 dot 固定公开输入 $l$，内层结果分离要求该纤维内每个秘密输入 $h$ 都能产生相同的返回值集合。 |
 
 **类型层 dot 的解释**沿用论文的绑定引用算子，$X\subseteq\mathrm{dom}(\Sigma)$。
 
@@ -188,18 +189,25 @@ $$
 
 [支持集扩充](../ContextQualifier/theories/SupportPadding.v) · [`dot_denote_iff` 与 `result_sep_denote_iff`](../Denotation/theories/IndexedTypeLaws.v) · [`native_separation_iff_product`](../Denotation/theories/ProjectedResultProduct.v)
 
-### 完整函数类型
+### NI 与 GNI 的完整函数类型
 
 以下沿用文稿的参数顺序 $f=\lambda h.\lambda l.e$。$H,L,B$ 分别表示秘密输入、公开输入和结果的类型。假设函数闭合、纯且全定义，输入域为非空乘积。NI 文稿讨论确定性函数，GNI 允许函数体作非确定性选择。
 
 | 记号 | 展开 | 约束 |
 | --- | --- | --- |
-| $T_{\mathrm{NI}}$ | $h:O_H\to l:O_L\to\mathsf{NI}_B(l)$ | 固定公开输入后，秘密输入的变化不影响返回值。 |
+| $T_{\mathrm{NI}}$ | $h:O_H\to l:O_L\to\lbrace l\rbrace.\lbrace\Box O_B\rbrace$ | 固定 $l$，任意两次完成执行的返回值都相同。 |
+| $\tau_{\mathrm{GNI}}$ | $h:O_H\to l:O_L\mathbin{-\!\ast}(\lbrace l\rbrace.\lbrace\ast_{\lbrace h\rbrace}\lbrace O_B\rbrace\rbrace)$ | 固定 $l$，若 $(h_1,v_1)$ 与 $(h_2,v_2)$ 可达，则 $(h_1,v_2)$ 也可达。 |
+
+对公开列集合 `L`、秘密列集合 `X` 和基础结果类型 `T`，上述返回类型在 Rocq 中分别写作 `CTDot L (CTPersist T)` 和 `CTDot L (CTResultSep X T)`。自然数实例见 [`CheckedCompletedLow` 与 `CheckedCompletedFiber`](../ContextTyping/theories/CompletedChecking.v)。
+
+### 文稿中的相关规格
+
+| 记号 | 展开 | 约束 |
+| --- | --- | --- |
 | $T_{\mathrm{pres}}$ | $h:O_H\to l:\mathsf{Low}_L\to\mathsf{Low}_B$ | 公开输入在当前资源上一致时，返回值也一致。 |
 | 依赖公开输入的精化 | $h:O_H\to l:O_L\to\lbrace\nu:B\mid\nu=g(l)\rbrace$ | 给定限定词可表达的 $g$，直接指定公开输出函数。这是 NI 的充分条件。 |
-| $\tau_{\mathrm{GNI}}$ | $h:O_H\to l:O_L\mathbin{-\!\ast}(\ast_{\lbrace h\rbrace}\lbrace O_B\rbrace)$ | 公开实参与捕获 $h$ 的闭包独立组合，返回类型要求结果与 $h$ 分离。 |
 
-在已经绑定 $l,h$ 的开放输入环境中，条件分离目标写作 $\lbrace l\rbrace.\lbrace\ast_{\lbrace h\rbrace}\lbrace O_B\rbrace\rbrace$。若要指定每个公开输入的完整结果集合 $Q(l)$，还可用限定词 $\lbrace h,l\rbrace.\lbrace\nu\in Q(l)\rbrace$ 同时给出 Over 和 Under，在每个固定输入上证明精确覆盖。
+若要指定每个公开输入的完整结果集合 $Q(l)$，还可用限定词 $\lbrace h,l\rbrace.\lbrace\nu\in Q(l)\rbrace$ 同时给出 Over 和 Under，在每个固定输入上证明精确覆盖。
 
 [在 Context Types 中表达 NI 与 GNI](ni-gni-context-types.tex) · [NI 类型与结果像契约](noninterference-type-review.tex) · [结果分离类型与 GNI](result-separation-gni.tex)
 
@@ -274,7 +282,7 @@ $$
 
 ### 验证条件示例
 
-- [N1 · secure](../ContextTyping/examples/HypraInteger.v) 的两条可行路径分别返回 $2l$ 和 $l+l$。公开输入相等时，两次完成执行的输出相等。对应 $\lbrace l\rbrace.\lbrace\mathsf{Low}_{\mathsf{nat}}\rbrace$，整数按程序的值编码表示。
-- [G3 · 公开下界](../ContextTyping/examples/PublicMinimum.v) 固定公开自然数 $l$ 后，每个秘密输入都能产生全部 $z\ge l$。在返回 $l+t$ 的分支取 $t=z-l$，在返回 $\max(l,x)$ 的分支取 $x=z$。这给出了两个分支各自的覆盖见证。
+- [N1 · secure](../ContextTyping/examples/HypraInteger.v) 的 NI 目标为 $\lbrace l\rbrace.\lbrace\Box O_{\mathsf{nat}}\rbrace$。两条可行路径分别返回 $2l$ 和 $l+l$。公开输入相等时，两次完成执行的输出相等。
+- [G3 · 公开下界](../ContextTyping/examples/PublicMinimum.v) 的 GNI 目标为 $\lbrace l\rbrace.\lbrace\ast_{\lbrace h\rbrace}\lbrace O_{\mathsf{nat}}\rbrace\rbrace$。固定公开自然数 $l$ 后，每个秘密输入都能产生全部 $z\ge l$。在返回 $l+t$ 的分支取 $t=z-l$，在返回 $\max(l,x)$ 的分支取 $x=z$。
 
 [检查器说明](security-checker.md) · [G1 与 G3 的推导](compositional-integer-choices.md) · [分离的两种模式](../Denotation/theories/ResultSeparation.v) · [完成执行判断](../ContextTyping/theories/CompletedChecking.v) · [关系契约](../ContextTyping/theories/EffectInference.v) · [H8](../ContextTyping/examples/ServiceEffects.v) · [检查器入口](../ContextTyping/theories/SecurityChecker.v)
