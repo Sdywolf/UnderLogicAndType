@@ -2,7 +2,7 @@
 
 Zhe Zhou、Benjamin Delaware、Suresh Jagannathan，*Context Types: Bunched Modalities for Unifying Safety and Reachability*（arXiv:2611.13471v1）。
 
-[程序与求值](#程序与求值) · [环境与资源](#环境与资源) · [Context Logic](#context-logic) · [类型与上下文](#类型与上下文) · [类型判断与解释](#类型判断与解释) · [类型规则](#类型规则) · [待选择的条目](#待选择的条目)
+[程序与求值](#程序与求值) · [环境与资源](#环境与资源) · [Context Logic](#context-logic) · [类型与上下文](#类型与上下文) · [类型判断与解释](#类型判断与解释) · [类型规则](#类型规则) · [NI/GNI 文稿与实现](#nigni-文稿与实现)
 
 ## 程序与求值
 
@@ -138,132 +138,132 @@ Zhe Zhou、Benjamin Delaware、Suresh Jagannathan，*Context Types: Bunched Moda
 | T-PersI | $\Gamma\vdash v:\Box\tau$ | 要求 $\Gamma\vdash v:\tau$ 且 $[\![\Gamma]\!]\models\Box[\![\Gamma]\!]$。 |
 | T-PersE | $\Gamma\vdash e:\Box\tau$ | 消去持久模态，得到 $\Gamma\vdash e:\tau$。 |
 
-## 待选择的条目
-
-以下术语和符号来自 NI/GNI 文稿或 Rocq 实现。每行对应一个含义，字母标记可选写法。只有一项时可选择保留或删除。术语和符号可以分别选择，例如 `08 术语 A，符号 B`。未选择的条目保持待定。
+## NI/GNI 文稿与实现
 
 [基础记号](#基础记号) · [观察与可达性](#观察与可达性) · [NI 与 GNI](#ni-与-gni) · [结果类型与函数规格](#结果类型与函数规格) · [双向推导与检查](#双向推导与检查) · [分离条件与检查模式](#分离条件与检查模式) · [高阶契约](#高阶契约)
 
+数学判断沿用推导文稿的记号。等宽字体表示 Rocq 中的构造器、函数或检查结果。
+
 ### 基础记号
 
-| 编号与术语候选 | 符号候选 | 含义 |
+| 术语 | 记号 | 含义 |
 | --- | --- | --- |
-| 01 打开绑定体 · opening | A $b[x]$ · B `open_tm` | 用新鲜自由变量 $x$ 打开绑定体 $b$。 |
-| 02 环境中的求值 · evaluation in a store | A $\sigma\vdash e\Downarrow v$ · B $\sigma(e)\hookrightarrow^{\ast}v$ · C `tm_eval_in_store σ e v` | 用环境 $\sigma$ 实例化开放项后可以返回 $v$。 |
-| 03 变量取值集合 · value projection | A $r(x)$ · B $\pi_x(r)$ | 收集 $\lbrace\sigma(x)\mid\sigma\in r\rbrace$，元素是值。 |
-| 04 多变量的 fiber | A $\mathrm{Fib}(r,X,\eta)$ · B $\mathrm{Fiber}(r,X,\eta)$ · C `res_fiber_from_projection` | 对 $\eta\in r\vert_X$，取 $\lbrace\sigma\in r\mid\sigma\vert_X=\eta\rbrace$。 |
-| 05 变量已绑定 · binding assertion | A $B_x$ · B `FBound x` | $x\in\mathrm{dom}(r)$，具体取值任意。 |
-| 06 A 取值一致性 · agreement<br>B 投影一致性 · constancy | A $\mathsf{Low}(x)$ · B $B_x\ast B_x$ · C `FLow x` · D $\mathrm{Low}(I)$（HHL） | 所有环境中 $x$ 的取值相同。HHL 比较记录的投影 $I$，允许记录集合为空。 |
-| 07 声明支持集 · declared support set | A $\mathrm{FV}(\phi)$ · B `qual_vars` | 限定词声明观察的变量集合，可以包含不影响真值的变量。 |
-| 08 A 限定词的 dot · qualifier dot<br>B 支持集扩充 · support padding | A $X.\lbrace\phi\rbrace$ · B `qual_pad X q` | 将支持集扩大为 $X\cup\mathrm{FV}(\phi)$，仍在原支持集的投影上判定 $\phi$。 |
-| 09 并类型 · union type | A $\tau_1\sqcup\tau_2$ · B `CTUnion` | 用逻辑析取解释，当前资源满足任一侧即可。 |
-| 10 公开结果类型 · low result type | A $\mathsf{Low}_b$ · B $\Box O_b$ · C `low_context_ty b` | 当前资源内所有返回值一致，具体取值可以随资源改变。 |
+| 打开绑定体 · opening | $b[x]$ | 在推导伪代码中，用新鲜自由变量 $x$ 打开绑定体 $b$。 |
+| 环境中的求值 · evaluation in a store | $\sigma\vdash e\Downarrow v$ | 用环境 $\sigma$ 实例化表达式 $e$ 后，存在返回值为 $v$ 的完成执行。 |
+| 变量取值集合 · value projection | $\pi_x(r)$ | 对 $x\in\mathrm{dom}(r)$，取 $\lbrace\sigma(x)\mid\sigma\in r\rbrace$。其中每个元素是一个值，$r\vert_{\lbrace x\rbrace}$ 中的每个元素则是只绑定 $x$ 的环境。 |
+| 多变量的 fiber | $\mathrm{Fib}(r,X,\eta)$ | 对 $\eta\in r\vert_X$，取 $\lbrace\sigma\in r\mid\sigma\vert_X=\eta\rbrace$。固定一个变量时使用论文定义 4.2 的记号。 |
+| 绑定断言 · binding assertion | $B_x$ | 要求 $x\in\mathrm{dom}(r)$。 |
+| 取值一致性 · agreement | $\mathsf{Low}(x)$ | 定义为 $B_x\ast B_x$。两个因子都绑定 $x$，相容性保证 $\pi_x(r)$ 只包含一个值。 |
+| 声明支持集 · declared support set | $\mathrm{FV}(\phi)$ | 限定词声明观察的变量集合，可以包含不影响真值的变量。 |
+| 支持集扩充 · support padding | $X.\lbrace\phi\rbrace$ | 将限定词的支持集扩大为 $X\cup\mathrm{FV}(\phi)$，仍在原支持集的投影上判定 $\phi$。 |
+| 并类型 · union type | $\tau_1\sqcup\tau_2$ | 使用逻辑析取解释，当前资源满足任一侧即可。 |
+| 公开结果类型 · low result type | $\mathsf{Low}_b$ | 文稿将其定义为 $\Box\lbrace\nu:b\mid\top\rbrace$。当前资源内的全部返回值一致，具体取值可以随资源改变。 |
 
-[程序求值](../ContextBasicDenotation/theories/TermEval.v) · [资源操作](../ContextAlgebra/theories/ResourceInterfaceCore.v) · [一致性公式](../ContextLogic/theories/FormulaNoninterference.v) · [支持集扩充](../ContextQualifier/theories/SupportPadding.v) · [类型语法](../ContextTypeLanguage/theories/Syntax.v) · [公开结果类型](../ContextTyping/theories/LowContextType.v)
+[CoreLang 推导第 1 节](ni-gni-core-derivations.tex) · [环境求值](../ContextBasicDenotation/theories/TermEval.v) · [持久绑定与取值集合](persistent-binding-duplication.md) · [资源操作](../ContextAlgebra/theories/ResourceInterfaceCore.v) · [一致性公式](../ContextLogic/theories/FormulaNoninterference.v) · [支持集扩充](../ContextQualifier/theories/SupportPadding.v) · [类型语法](../ContextTypeLanguage/theories/Syntax.v) · [公开结果类型](../ContextTyping/theories/LowContextType.v)
 
 ### 观察与可达性
 
-| 编号与术语候选 | 符号候选 | 含义 |
+| 术语 | 记号 | 含义 |
 | --- | --- | --- |
-| 11 完成执行 · completed execution | A $\pi$ · B $\pi_k=(l_k,h_k,o_k)$ | 从初态运行到返回结果的一次执行。三元组记录公开输入、初始秘密和公开输出。 |
-| 12 公开输入 · public input | A $l$ · B $L_{\rm in}(\pi)$ · C $I$（HHL） | 初态中允许公开的部分。 |
-| 13 初始秘密 · secret input | A $h$ · B $H_{\rm in}(\pi)$ · C $H$（HHL） | 执行开始时的秘密输入。HHL 用逻辑变量保存快照。 |
-| 14 A 公开输出 · public output<br>B 公开观察 · observation | A $o$ · B $L_{\rm out}(\pi)$ · C $O$（HHL） | 规格选择的返回值、公开终态投影或完整事件序列。 |
-| 15 A 公开输入关系 · public input relation<br>B 低等价关系 · low equivalence | A $L(i,j)$ · B `low i j` · C $s\sim s'$（H8） | 两个初态的公开投影相同。H8 使用 $p(s)=p(s')$。 |
-| 16 观察程序 · observation program | A $p:I\to\mathsf{computation}(A)$ | 将初态映为可能包含选择、回调或发散的计算。$I$ 为输入类型，$A$ 为观察类型。 |
-| 17 A 可达观察 · reachable observation<br>B 结果可达性 · image membership | A $P_i(a)$ · B $M(i,a)$ · C $J(p(i),a)$ · D $a\in S(i)$<br>E `image (p i) a` · F `observable (p i) a` · G `inferred_image (p i) a` · H `inferred_results (p i) a` | 初态 $i$ 存在产生观察 $a$ 的完成执行。对可数观察，四个实现判断的等价性见 `observable_exact`、`inferred_observable` 和 `inferred_results_exact`。 |
-| 18 可达结果集合 · reachable output set | A $S$ · B $S(i)$ · C $S(h)$（固定公开输入）<br>D $R(e)$ · E $R(u)$ · F $\mathsf{Outputs}(u)$ · G `outputs u`（闭合数值计算） | 收集指定输入范围内所有可达结果，忽略重复次数和概率。数值实例中 $e$ 是由 $u$ 表示的闭合项。 |
-| 19 顺序组合 · bind | A $\mathsf{bind}(p,k)$ · B `bind` | $a$ 可达当且仅当 $\exists w.\,\mathsf{image}(p,w)\land\mathsf{image}(k(w),a)$。后续计算接收本次执行取得的中间值。 |
-| 20 自然数抽样 · draw | A $\mathsf{draw}(k)$ · B `draw` | $a$ 可达当且仅当存在自然数 $n$ 使 $\mathsf{image}(k(n),a)$ 成立。 |
-| 21 观察编码 · observation encoding | A $\ulcorner a\urcorner$ · B $\mathsf{cnat}(\mathsf{encode\_nat}(a))$ · C `literal a` | 将可数类型的观察单射地编码为自然数常量。 |
-| 22 A 输出资源 · output world<br>B 输出能力 · output capability | A $W_o(P)$ · B $r^\nu_{a,b}$ · C `output_world` | 非空的单列资源。编码形式为 $\lbrace[o\mapsto\ulcorner v\urcorner]\mid P(v)\rbrace$。文稿固定秘密 $a$ 和公开值 $b$，用 $\nu$ 绑定未编码的返回值。 |
-| 23 输出能力的集合 · family of output capabilities | A $\mathcal C_b=\lbrace r^\nu_{a,b}\mid a\in H\rbrace$ | 固定公开值 $b$，收集各秘密的输出资源。即使集合只有一个元素，该元素仍可包含多个结果。 |
-| 24 输入与输出的结果资源 · result relation | A $W_{h,o}(R)$ · B `result_relation` | 对非空关系 $R(i,a)$，用不同的新鲜列 $h,o$ 保存完整初态 $i$ 和观察 $a$ 的编码。两种值均须可数。 |
+| 完成的执行 · completed execution | $\pi$ | 从初态运行到返回结果的一次执行。用 $(l_k,h_k,o_k)$ 记录执行 $\pi_k$ 的公开输入、秘密输入和公开输出。 |
+| 公开输入 · public input | $l$ | 初态中允许公开的部分。 |
+| 秘密输入 · secret input | $h$ | 执行开始时的秘密值。 |
+| 公开输出 · public output | $o$ | 规格选定的可观察结果，可以是返回值、终态的公开投影或完整事件序列。 |
+| 公开输入关系 · public input relation | $L(i,j)$ | 初态 $i,j$ 的公开投影相同。 |
+| 观察程序 · observation program | $p:I\to\mathsf{computation}(A)$ | 将初态映为可能包含选择、回调或发散的计算。$I$ 表示初态类型，$A$ 表示观察类型。 |
+| 可达结果集合 · reachable output set | $S(i)$ | 收集初态 $i$ 下所有完成执行的公开输出，忽略重复次数和概率。 |
+| 可达观察 · reachable observation | $a\in S(i)$ | 从初态 $i$ 出发，存在产生观察 $a$ 的完成执行。 |
+| 顺序组合 · bind | $\mathsf{bind}(p,k)$ | 计算 $p$ 产生中间值 $w$ 后执行 $k(w)$。观察 $a$ 可达当且仅当存在 $p$ 可以返回的 $w$ 使 $k(w)$ 可以返回 $a$。 |
+| 自然数抽样 · draw | $\mathsf{draw}(k)$ | 观察 $a$ 可达当且仅当存在自然数 $n$ 使 $k(n)$ 能返回 $a$。 |
+| 观察编码 · observation encoding | $\ulcorner a\urcorner$ | 将可数类型的观察单射地编码为自然数常量。 |
+| 输出能力 · output capability | $r^\nu_{a,b}$ | 固定秘密输入 $a$ 和公开输入 $b$。当 $S((b,a))$ 非空时，取 $\lbrace[\nu\mapsto v]\mid v\in S((b,a))\rbrace$，其中 $\nu$ 为新鲜变量。 |
+| 输出能力的集合 · family of output capabilities | $\mathcal C_b$ | $\mathcal C_b=\lbrace r^\nu_{a,b}\mid a\in H\rbrace$，其中 $H$ 为秘密输入域，假设每个输入都有完成执行。集合只有一个元素时，该元素仍可包含多个结果。 |
+| 输入与输出的结果资源 · result relation | $W_{h,o}(R)$ | 对非空关系 $R(i,a)$，收集所有满足关系的 $[h\mapsto\ulcorner i\urcorner,o\mapsto\ulcorner a\urcorner]$。这里 $h,o$ 是不同的新鲜列，分别保存完整初态和观察的编码。 |
 
 [CoreLang 推导第 3、4 节](ni-gni-core-derivations.tex) · [观察计算](../ContextTyping/theories/ObservationTyping.v) · [合成结果](../ContextTyping/theories/SynthesisObservations.v) · [输出能力的单例语义](gni-singleton-output-capabilities.tex)
 
 ### NI 与 GNI
 
-按完成执行解释性质。初态 $i=(l,h)$，$L$ 自反且对称。令 $D$ 遍历公开输入两两相同的初态集合，$P_D(a)\iff\exists i\in D.\,P_i(a)$，$R_D(i,a)\iff i\in D\land P_i(a)$。只对有完成记录的 $D$ 构造结果资源。观察须可数，使用双列结果资源时初态也须可数。下表中 $B$ 代表 $\lbrace\nu:\mathrm{nat}\mid\top\rbrace$，`keys` 指定公开列。
+以下性质只量化完成的执行。初态 $i=(l,h)$ 由公开输入和秘密输入共同确定。
 
-| 编号与术语候选 | 符号候选 | 含义 |
+| 术语 | 记号 | 含义 |
 | --- | --- | --- |
-| 25 A 无干扰 · Noninterference<br>B 函数依赖 · functional dependence | A $\mathrm{NI}$ · B $=(l,o)$ · C $o\perp_l o$ · D $l\triangleright\mathsf{Low}(o)$<br>E `FNoninterference l o` · F `NI` · G `inferred_NI` · H `ni_context` · I `agreement keys p` | 公开输入相同的执行具有相同的公开输出。<br>$\forall\pi_1,\pi_2.\ l_1=l_2\Rightarrow o_1=o_2$<br>$\forall i,j,x,y.\ L(i,j)\land P_i(x)\land P_j(y)\Rightarrow x=y$<br>$W_o(P_D)\models[\![o:\Box B]\!]$ |
-| 26 A 广义无干扰 · Generalized Noninterference<br>B 条件独立 · conditional independence | A $\mathrm{GNI}$ · B $h\perp_l o$ · C $\mathrm{Mix}(H,O)$（固定公开输入）<br>D `GNI` · E `inferred_GNI` · F `gni_context` · G `separated_GNI` · H `mix_spec` · I `mix keys p` | 公开输入相同且都有完成执行时，$S(i)=S(j)$。<br>$\forall\pi_1,\pi_2.\ l_1=l_2\Rightarrow\exists\pi_3.\ (l_3,h_3,o_3)=(l_2,h_1,o_2)$<br>$\forall i,j,x,y.\ L(i,j)\land P_i(x)\land P_j(y)\Rightarrow P_i(y)$<br>$W_{h,o}(R_D)\models[\![(h:B)\ast(o:B)]\!]$ |
-| 27 A 匹配执行 · matching execution<br>B 重组见证 · witness | A $\pi_3$ · B $c$（HHL） | 匹配执行可以重新选择非确定分支。HHL 要求 $c(H)=a(H)$ 且 $O(c)=O(b)$。 |
-| 28 超霍尔三元组 · Hyper Hoare Logic（HHL）triple | A $\lbrace P\rbrace\ C\ \lbrace Q\rbrace$ | 对每个初态集合 $S$，要求 $P(S)\Rightarrow Q(\mathrm{Post}(C,S))$。$\mathrm{Post}$ 收集全部完成记录。 |
-| 29 记录全称量词 · universal record quantifier | A $\forall\langle a\rangle$ | 对当前集合的每条记录 $a$ 进行量化。 |
-| 30 记录存在量词 · existential record quantifier | A $\exists\langle a\rangle$ | 在当前集合中寻找一条满足条件的记录 $a$。 |
-| 31 逐记录断言 · HHL universal assertion | A $\mathrm{Box}(p)$ | 当前集合中的每条记录都满足谓词 $p$。 |
+| 无干扰 · Noninterference | $\mathrm{NI}$ | 公开输入相同的执行具有相同的公开输出。<br>$\forall\pi_1,\pi_2.\ l_1=l_2\Rightarrow o_1=o_2$<br>在记录初始公开输入 $l$ 和输出 $o$ 的非空资源上，用 $l\triangleright\mathsf{Low}(o)$ 表达这一条件。 |
+| 广义无干扰 · Generalized Noninterference | $\mathrm{GNI}$ | 对公开输入相同的两次执行，可以将第一次的秘密输入与第二次的公开输出组合为一次完成的执行。<br>$\forall\pi_1,\pi_2.\ l_1=l_2\Rightarrow\exists\pi_3.\ (l_3,h_3,o_3)=(l_2,h_1,o_2)$<br>等价地，若 $L(i,j)$ 且 $S(i),S(j)$ 均非空，则 $S(i)=S(j)$。 |
+| 匹配执行 · matching execution | $\pi_3$ | 见证 GNI 中的存在量词。匹配执行可以重新选择非确定分支。 |
+| 超霍尔三元组 · Hyper Hoare Logic (HHL) triple | $\lbrace P\rbrace\ C\ \lbrace Q\rbrace$ | 对每个初态集合 $S$，要求 $P(S)\Rightarrow Q(\mathrm{Post}(C,S))$。$\mathrm{Post}$ 收集全部完成记录。 |
+| 记录全称量词 · universal record quantifier | $\forall\langle a\rangle$ | 对当前集合中的每条记录 $a$ 进行量化。 |
+| 记录存在量词 · existential record quantifier | $\exists\langle a\rangle$ | 在当前集合中寻找一条满足条件的记录 $a$。 |
+| 逐记录断言 · HHL universal assertion | $\mathrm{Box}(p)$ | 定义为 $\forall\langle a\rangle.\,p(a)$，要求每条记录都满足谓词 $p$。 |
 
 [HHL 基准](ni-gni-hhl-benchmarks.typ) · [逻辑层 NI](context-logic-noninterference.tex) · [观察判断与上下文解释](../ContextTyping/theories/ObservationContexts.v)
 
 ### 结果类型与函数规格
 
-函数规格沿用 $f=\lambda h.\lambda l.e$，假设函数闭合、纯且全定义，输入域为非空乘积。$H,L,B$ 分别表示秘密输入、公开输入和结果的基础类型。文稿的 $O_b$ 展开为 $\lbrace\nu:b\mid\top\rbrace$。Rocq 返回类型中的 `L`、`X` 分别代表公开列集合和秘密列集合，`T` 代表 $O_B$。
+函数规格沿用 $f=\lambda h.\lambda l.e$，假设函数闭合、纯且全定义，输入域为非空乘积。$H,L,B$ 分别表示秘密输入、公开输入和结果的基础类型。为缩短函数类型，文稿用 $O_b$ 表示 $\lbrace\nu:b\mid\top\rbrace$。
 
-| 编号与术语候选 | 符号候选 | 含义 |
+| 术语 | 记号 | 含义 |
 | --- | --- | --- |
-| 32 带索引的类型 · indexed type | A `CTIndexed op X T` | 索引 $X$ 在当前绑定深度良构。两种操作均保留内部类型的擦除，外部支持集为 $X\cup\mathrm{FV}(\tau)$。 |
-| 33 A 类型层 dot · dot type<br>B 纤维类型 · fiber type | A $X.\lbrace\tau\rbrace$ · B `CTDot X T` · C `CTIndexed FiberDot X T` | 在每个 $X$ 纤维内检查代入固定赋值后的整个内部类型。$[\![X.\lbrace\tau\rbrace]\!]_\Sigma e=X\triangleright([\![\tau]\!]_\Sigma e)$。 |
-| 34 A 完整结果资源 · result resource<br>B 结果像 · result image | A $R_e(r)$ · B $\mathrm{Img}_f(r)$（确定性函数） | $\lbrace\sigma[\nu\mapsto v]\mid\sigma\in r,\ \sigma\vdash e\Downarrow v\rbrace$。保留每份完整输入及其所有可达结果，$\nu$ 新鲜。 |
-| 35 结果分离类型 · result separation type | A $\ast_X\lbrace\tau\rbrace$ · B `CTResultSep X T` · C `CTIndexed ResultSep X T` | 检查 $\tau$。在全定义、作用域及闭合前提下，另要求 $R_e(r)\vert_{X\cup\lbrace\nu\rbrace}=r\vert_X\times R_e(r)\vert_{\lbrace\nu\rbrace}$。其他列仍可与结果相关。 |
-| 36 资源类型 · resource type | A $\rho$ | [资源类型文稿](context-separation-rules-and-examples.tex)提出 $\rho=\lbrace\lbrace l,\nu\rbrace.\lbrace\top\rbrace\rbrace\ast\lbrace\lbrace h\rbrace.\lbrace\top\rbrace\rbrace$，在完整关系中分离 $(l,\nu)$ 和 $h$。 |
-| 37 NI 类型 · dot type | A $\mathsf{NI}_B(l)=\lbrace l\rbrace.\lbrace\Box O_B\rbrace$<br>B $T_{\mathrm{NI}}=h:O_H\to l:O_L\to\lbrace l\rbrace.\lbrace\Box O_B\rbrace$<br>C `CTDot L (CTPersist T)` | 固定 $l$ 后要求输出一致。A 和 C 表示返回类型，B 表示完整函数类型。[N1](../ContextTyping/examples/HypraInteger.v) 的两条可行路径分别返回 $2l$ 和 $l+l$。 |
-| 38 GNI 类型 · dot type + result separation | A $\lbrace l\rbrace.\lbrace\ast_{\lbrace h\rbrace}\lbrace O_B\rbrace\rbrace$<br>B $\tau_{\mathrm{GNI}}=h:O_H\to l:O_L\mathbin{-\!\ast}(\lbrace l\rbrace.\lbrace\ast_{\lbrace h\rbrace}\lbrace O_B\rbrace\rbrace)$<br>C `CTDot L (CTResultSep X T)` | 外层 dot 固定 $l$，内层结果分离要求每个 $h$ 具有相同的结果集合。A 和 C 表示返回类型，B 表示完整函数类型。[G3](../ContextTyping/examples/PublicMinimum.v) 中给定 $z\ge l$，分别取 $t=z-l$ 和 $x=z$，使 $l+t$ 和 $\max(l,x)$ 均返回 $z$。 |
-| 39 一致性保持类型 · Low-to-Low type | A $T_{\mathrm{pres}}=h:O_H\to l:\mathsf{Low}_L\to\mathsf{Low}_B$ | 公开输入在当前资源上一致时，返回值也一致。 |
-| 40 依赖公开输入的精化 · dependent refinement | A $h:O_H\to l:O_L\to\lbrace\nu:B\mid\nu=g(l)\rbrace$ | 给定限定词可表达的 $g$，直接指定公开输出函数。这是 NI 的充分条件。 |
+| 带索引的类型 · indexed type | `CTIndexed op X T` | Rocq 用同一构造器表示下列两种类型操作。索引 $X$ 在当前绑定深度良构，两种操作都保留内部类型 $\tau$ 的擦除，外部支持集为 $X\cup\mathrm{FV}(\tau)$。 |
+| 类型层 dot · dot type | $X.\lbrace\tau\rbrace$ | 在每个 $X$ 纤维内检查代入固定赋值后的整个内部类型。$[\![X.\lbrace\tau\rbrace]\!]_\Sigma e=X\triangleright([\![\tau]\!]_\Sigma e)$。 |
+| 完整结果资源 · result resource | $R_e(r)$ | 对新鲜的 $\nu$，取 $\lbrace\sigma[\nu\mapsto v]\mid\sigma\in r,\ \sigma\vdash e\Downarrow v\rbrace$，保留每份完整输入及其所有可达结果。 |
+| 结果分离类型 · result separation type | $\ast_X\lbrace\tau\rbrace$ | 检查 $\tau$。在全定义、作用域及闭合前提下，另要求 $R_e(r)\vert_{X\cup\lbrace\nu\rbrace}=r\vert_X\times R_e(r)\vert_{\lbrace\nu\rbrace}$。其他列仍可与结果相关。 |
+| 资源类型 · resource type | $\rho$ | [资源类型文稿](context-separation-rules-and-examples.tex)中的提案。例如 $\rho=\lbrace\lbrace l,\nu\rbrace.\lbrace\top\rbrace\rbrace\ast\lbrace\lbrace h\rbrace.\lbrace\top\rbrace\rbrace$ 在完整关系中分离 $(l,\nu)$ 和 $h$。 |
+| NI 函数类型 | $h:O_H\to l:O_L\to\lbrace l\rbrace.\lbrace\Box O_B\rbrace$ | dot type 固定公开输入 $l$，持久类型要求该纤维内的返回值一致。[N1](../ContextTyping/examples/HypraInteger.v) 的两条可行路径分别返回 $2l$ 和 $l+l$。 |
+| GNI 函数类型 | $h:O_H\to l:O_L\mathbin{-\!\ast}(\lbrace l\rbrace.\lbrace\ast_{\lbrace h\rbrace}\lbrace O_B\rbrace\rbrace)$ | dot type 固定 $l$，result separation 要求每个 $h$ 具有相同的结果集合。[G3](../ContextTyping/examples/PublicMinimum.v) 在 $l\ge 0$ 时，两支都能产生每个 $z\ge l$。 |
+| 一致性保持类型 · Low-to-Low type | $h:O_H\to l:\mathsf{Low}_L\to\mathsf{Low}_B$ | 公开输入在当前资源上一致时，返回值也一致。 |
+| 依赖公开输入的精化 · dependent refinement | $h:O_H\to l:O_L\to\lbrace\nu:B\mid\nu=g(l)\rbrace$ | 给定限定词可表达的 $g$，直接指定公开输出函数。这是 NI 的充分条件。 |
 
 [在 Context Types 中表达 NI 与 GNI](ni-gni-context-types.tex) · [NI 类型与结果像契约](noninterference-type-review.tex) · [结果分离类型与 GNI](result-separation-gni.tex) · [索引类型解释](../Denotation/theories/IndexedTypeLaws.v) · [结果投影的乘积](../Denotation/theories/ProjectedResultProduct.v) · [完成执行的检查规则](../ContextTyping/theories/CompletedChecking.v)
 
 ### 双向推导与检查
 
-| 编号与术语候选 | 符号候选 | 含义 |
+| 术语 | 记号或实现 | 含义 |
 | --- | --- | --- |
-| 41 类型合成 · type synthesis | A $\Gamma\vdash e\Rightarrow A$ · B $\mathsf{Synth}(\Gamma,e)$ · C `ProgramInference.infer_context_type` | 输入上下文和项，计算类型 $A$。 |
-| 42 类型检查 · type checking | A $\Gamma\vdash e\Leftarrow A$ · B $\mathsf{Check}(\Gamma,e,A)$ · C `ProgramInference.check_context_type` | 给定上下文、项和预期类型，检查能否构造推导。 |
-| 43 可转换性 · convertibility | A $A\equiv B$ | Rocq 内核通过计算判定两个表达式相等。 |
-| 44 闭合数值计算 · closed numeric computation | A $u$ · B `numeric` | 支持的闭合自然数计算的语法表示，`term u` 给出对应的 CoreLang 项。 |
-| 45 上界检查 · upper-bound check | A $\mathsf{Upper}(u,Q)$ · B `check_upper u Q` | 要求计算终止且 $R(u)\subseteq Q$。 |
-| 46 精确范围检查 · exact range check | A `check_exact u Q` | 在上界检查之外还要求 $Q\subseteq R(u)$。 |
-| 47 选择序列 · tape | A $t$ · B $\theta$ | 固定有限次自然数抽样的值，布尔选择仍可变化。 |
-| 48 残余项 · residual term | A $e_{i,t}$ · B `residual (p i) t emit_value` | 给定初态和选择序列后产生的 CoreLang 项。恢复所有观察时对序列作存在量化。 |
-| 49 完整残余项的类型合成 · whole-term synthesis | A `whole_type (p i) t` | 为整个 $e_{i,t}$ 合成类型，要求全部路径终止。 |
-| 50 完成部分 · completing part | A `completing_term e` | 在数值片段内提取能返回的部分。成功时保留原项的全部可达结果。 |
-| 51 有界可达性条件 · bounded reachability | A $\mathsf{VC}_n(e,v)$ · B `CoreObservationVC.infer n e v` | 在深度 $n$ 内返回 $v$ 的条件。$\exists n.\,\mathsf{VC}_n(e,v)\iff e\hookrightarrow^{\ast}v$。固定深度只能排除该深度内的见证。 |
+| 类型合成 · synthesis | $\Gamma\vdash e\Rightarrow\tau$ | 给定上下文 $\Gamma$ 和表达式 $e$，合成类型 $\tau$。 |
+| 类型检查 · checking | $\Gamma\vdash e\Leftarrow\tau$ | 给定 $\Gamma$、$e$ 和目标类型 $\tau$，检查能否构造相应的推导。 |
+| 可转换性 · convertibility | $A\equiv B$ | Rocq 内核通过计算判定两个表达式相等。 |
+| 闭合数值计算 · closed numeric computation | $u$ | 闭合自然数计算的语法表示。`term u` 给出对应的 CoreLang 项，$R(u)$ 表示它的可达结果集合。 |
+| 上界检查 · upper-bound check | `check_upper u Q` | 在支持的数值片段内，检查每条路径都终止且 $R(u)\subseteq Q$。 |
+| 精确范围检查 · exact range check | `check_exact u Q` | 在上界检查之外还要求 $Q\subseteq R(u)$。 |
+| 自然数选择序列 · tape | $\theta$ | 依次给出有限次自然数抽样的结果。布尔选择仍可变化。 |
+| 残余项 · residual term | $e_{i,\theta}$ | 固定初态 $i$ 和选择序列 $\theta$ 后生成的 CoreLang 项。恢复全部可达观察时，对 $\theta$ 作存在量化。 |
+| 完整残余项的类型合成 · whole-term synthesis | `whole_type` | 为整个 $e_{i,\theta}$ 合成类型，要求全部路径终止。 |
+| 完成部分 · completing part | `completing_term e` | 在数值片段内提取能返回的部分。成功时保留原项的全部可达结果。 |
+| 有界可达性条件 · bounded reachability | $\mathsf{VC}_n(e,v)$ | 在深度 $n$ 内返回 $v$ 的条件。$\exists n.\,\mathsf{VC}_n(e,v)\iff e\hookrightarrow^{\ast}v$。固定深度只能排除该深度内的见证。 |
 
-[双向规则](../ContextTyping/theories/ProgramInference.v) · [数值范围](../ContextTyping/theories/ContextSynthesis.v) · [可达性条件](../ContextTyping/theories/CoreObservationVC.v)
+[双向规则](../ContextTyping/theories/ProgramInference.v) · [数值范围](../ContextTyping/theories/ContextSynthesis.v) · [残余项与合成](../ContextTyping/theories/SynthesisObservations.v) · [可达性条件](../ContextTyping/theories/CoreObservationVC.v)
 
 ### 分离条件与检查模式
 
-有公开条件时，$r$ 取一个公开纤维。$X$ 是需要与结果分离的输入列集合。
+有公开条件时，$r$ 取固定公开输入后的一个纤维。$X$ 是需要与结果分离的输入列集合。
 
-| 编号与术语候选 | 符号候选 | 含义 |
+| 术语 | 记号或实现 | 含义 |
 | --- | --- | --- |
-| 52 A 输入投影<br>B 键 · input key | A $a\in r\vert_X$ · B `input_key` | 输入在 $X$ 上实际出现的联合赋值。 |
-| 53 投影后的结果关系 · projected result relation | A $F(a,v)$ · B `tm_fiber_result_on` | $\exists\sigma\in r.\ \sigma\vert_X=a\land\sigma\vdash e\Downarrow v$。 |
-| 54 有完成执行的键 · completed key | A $C(a)$ · B `completed_key` | $\exists v.\,F(a,v)$。 |
-| 55 结果投影 · observed result | A $O(v)$ · B `observed_result` | $\exists a.\,F(a,v)$。 |
-| 56 全正确性 · total correctness | A `TotalCorrectness` | 采用原生类型判断，要求每个允许输入上的所有路径终止。分离条件为 $F(a,v)\iff a\in r\vert_X\land O(v)$。 |
-| 57 完成执行模式 · completed executions | A `CompletedExecutions` | 分离条件为 $F(a,v)\iff C(a)\land O(v)$，等价于 $F(a,u)\land F(b,v)\Rightarrow F(a,v)$。空关系也满足此条件。 |
-| 58 执行公式 · execution formula | A `runs` | 对支持的整数项，用符号公式描述指定输入行与结果的可达关系。 |
-| 59 逐输入精确覆盖 · pointwise exact coverage | A $Q_\sigma(v)$ · B `ChoiceRanges.checks` | 对每个固定输入 $\sigma$，证明所有结果满足 $Q_\sigma$，并为每个满足它的结果给出执行见证。 |
-| 60 公开输入上的稳定性 · stability | A `ChoiceRanges.stable_on` | 公开投影相同的输入具有相同的结果范围。结合逐输入精确覆盖可推出条件分离。 |
-| 61 检查报告 · checking report | A `SecurityChecker.inspect` | 接收模式、上下文、程序项和目标类型，列出合成的中间类型及证据、验证条件和最终判断。 |
-| 62 验证通过 · verified | A `Verified` | 已构造指定模式和目标的推导。 |
-| 63 反例成立 · refuted | A `Refuted` | 已验证反例。GNI 反例还须证明指定输入投影下缺少所需的匹配结果。 |
-| 64 尚未判定 · unknown | A `Unknown` | 搜索未得到推导或经验证的反例。 |
+| 输入投影 · input key | $a\in r\vert_X$ | 输入在 $X$ 上实际出现的联合赋值。 |
+| 投影后的结果关系 · projected result relation | $F(a,v)$ | $\exists\sigma\in r.\ \sigma\vert_X=a\land\sigma\vdash e\Downarrow v$。 |
+| 有完成执行的输入投影 · completed key | $C(a)$ | $\exists v.\,F(a,v)$。 |
+| 结果投影 · observed result | $O(v)$ | $\exists a.\,F(a,v)$。 |
+| 全正确性 · Total correctness | `TotalCorrectness` | 采用原生类型判断，要求每个允许输入上的所有路径终止。分离条件为 $F(a,v)\iff a\in r\vert_X\land O(v)$。 |
+| 完成执行模式 · Completed executions | `CompletedExecutions` | 分离条件为 $F(a,v)\iff C(a)\land O(v)$，等价于 $F(a,u)\land F(b,v)\Rightarrow F(a,v)$。空关系也满足此条件。 |
+| 执行公式 · execution formula | `runs` | 对支持的整数项，用符号公式描述指定输入与结果的可达关系。 |
+| 逐输入精确覆盖 · pointwise exact coverage | `ChoiceRanges.checks` | 对每个固定输入 $\sigma$，证明所有结果满足 $Q_\sigma$，并为每个满足它的结果给出执行见证。 |
+| 公开输入上的稳定性 · stability | `ChoiceRanges.stable_on` | 公开投影相同的输入具有相同的结果范围。结合逐输入精确覆盖可推出条件分离。 |
+| 检查报告 · checking report | `SecurityChecker.inspect` | 接收模式、上下文、程序项和目标类型，列出合成的中间类型及证据、验证条件和最终判断。 |
+| 验证通过 | `Verified` | 已构造指定模式和目标的推导。 |
+| 反例成立 | `Refuted` | 已验证反例。GNI 反例还须证明指定输入投影下缺少所需的匹配结果。 |
+| 尚未判定 | `Unknown` | 搜索未得到推导或经验证的反例。 |
 
-[投影与重组](../ContextAlgebra/theories/ResultSeparation.v) · [分离模式](../Denotation/theories/ResultSeparation.v) · [验证条件](../ContextTyping/theories/QuantifiedVC.v) · [G1 与 G3 的推导](compositional-integer-choices.md) · [检查器入口](../ContextTyping/theories/SecurityChecker.v)
+[投影与重组](../ContextAlgebra/theories/ResultSeparation.v) · [分离模式](../Denotation/theories/ResultSeparation.v) · [验证条件](../ContextTyping/theories/QuantifiedVC.v) · [范围与稳定性](../ContextTyping/theories/IntegerChoices.v) · [检查模式与结论](../ContextTyping/theories/CompletedChecking.v) · [检查器入口](../ContextTyping/theories/SecurityChecker.v)
 
 ### 高阶契约
 
-| 编号与术语候选 | 符号候选 | 含义 |
+| 术语 | 记号或实现 | 含义 |
 | --- | --- | --- |
-| 65 公开自然数契约 · public natural numbers | A `PublicNat` | 两侧的自然数必须相等。 |
-| 66 秘密自然数契约 · secret natural numbers | A `SecretNat` | 允许任意自然数对。 |
-| 67 数据关系契约 · relational data contract | A `EffectData T k` | 由模型中编号 $k$ 的关系解释两侧的值，擦除类型为 $T$。 |
-| 68 回调契约 · callback contract | A `EffectArrow A B` | 对满足关系 $A$ 的两侧实参，任取两次完成的调用，结果须满足 $B$。 |
-| 69 显式状态传递 · state passing | A $s\mapsto(w,t)$ | 调用接收初态 $s$，返回值 $w$ 及终态 $t$。H8 将第一次回调返回的状态传给第二次调用，契约保持两侧公开投影一致。 |
+| 公开自然数契约 | `PublicNat` | 两侧的自然数必须相等。 |
+| 秘密自然数契约 | `SecretNat` | 允许任意自然数对。 |
+| 数据关系契约 · relational data contract | `EffectData T k` | 由模型中编号 $k$ 的关系解释两侧的值，擦除类型为 $T$。 |
+| 回调契约 · callback contract | `EffectArrow A B` | 对满足关系 $A$ 的两侧实参，任取两次完成的调用，结果须满足 $B$。 |
+| 显式状态传递 · state passing | $s\mapsto(w,t)$ | 调用接收初态 $s$，返回值 $w$ 及终态 $t$。H8 将第一次回调返回的状态传给第二次调用，契约保持两侧公开投影一致。 |
 
 [关系契约](../ContextTyping/theories/EffectInference.v) · [H8](../ContextTyping/examples/ServiceEffects.v) · [检查器说明](security-checker.md)
