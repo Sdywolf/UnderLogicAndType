@@ -69,6 +69,8 @@ Zhe Zhou、Benjamin Delaware、Suresh Jagannathan，*Context Types: Bunched Moda
 | binding reference operator | $x\triangleright P$，$X\triangleright P$ | 对每个 $[x\mapsto v]\in r\vert_{\lbrace x\rbrace}$，要求 $\mathrm{Fib}(r,[x\mapsto v])\models P[x\mapsto v]$。集合形式依次绑定 $X$ 中的变量。 |
 | persistent modality | $\Box P$ | 存在环境 $\sigma$，使 $\lbrace\sigma\rbrace\sqsubseteq r$ 且 $\lbrace\sigma\rbrace\models P$。 |
 
+**逻辑公式的支持集（support set）**　用 $x.\lbrace P\rbrace$ 将 $x$ 加入公式 $P$ 的支持集，即 $\mathrm{FV}(x.\lbrace P\rbrace)=\lbrace x\rbrace\cup\mathrm{FV}(P)$。$r\models x.\lbrace P\rbrace$ 当且仅当 $x\in\mathrm{dom}(r)$ 且 $r\models P$。取 $P=\mathrm{True}$（即 $\top$）时，$x.\lbrace\mathrm{True}\rbrace$ 只要求 $r$ 绑定 $x$。
+
 ## 类型与上下文
 
 图 1–3、图 10，第 2、3、5 节，定义 4.7–4.9 和定义 5.2。
@@ -152,8 +154,8 @@ Zhe Zhou、Benjamin Delaware、Suresh Jagannathan，*Context Types: Bunched Moda
 | 环境中的求值 · evaluation in a store | $\sigma\vdash e\Downarrow v$ | 用环境 $\sigma$ 实例化表达式 $e$ 后，存在返回值为 $v$ 的完成执行。 |
 | 变量取值集合 · value projection | $\pi_x(r)$ | 对 $x\in\mathrm{dom}(r)$，取 $\lbrace\sigma(x)\mid\sigma\in r\rbrace$。其中每个元素是一个值，$r\vert_{\lbrace x\rbrace}$ 中的每个元素则是只绑定 $x$ 的环境。 |
 | 多变量的 fiber | $\mathrm{Fib}(r,X,\eta)$ | 对 $\eta\in r\vert_X$，取 $\lbrace\sigma\in r\mid\sigma\vert_X=\eta\rbrace$。固定一个变量时使用论文定义 4.2 的记号。 |
-| 绑定断言 · binding assertion | $B_x$ | 要求 $x\in\mathrm{dom}(r)$。 |
-| 取值一致性 · agreement | $\mathsf{Low}(x)$ | 定义为 $B_x\ast B_x$。两个因子都绑定 $x$，相容性保证 $\pi_x(r)$ 只包含一个值。 |
+| 绑定断言 · binding assertion | $x.\lbrace\mathrm{True}\rbrace$ | 只要求 $x\in\mathrm{dom}(r)$，不限制 $x$ 的取值。对应 Rocq 的 `FBound x`。 |
+| 取值一致性 · agreement | $\mathsf{Low}(x)$ | 定义为 $x.\lbrace\mathrm{True}\rbrace\ast x.\lbrace\mathrm{True}\rbrace$。两个因子都绑定 $x$，相容性保证 $\pi_x(r)$ 只包含一个值。 |
 | 声明支持集 · declared support set | $\mathrm{FV}(\phi)$ | 限定词声明观察的变量集合，可以包含不影响真值的变量。 |
 | 支持集扩充 · support padding | $X.\lbrace\phi\rbrace$ | 将限定词的支持集扩大为 $X\cup\mathrm{FV}(\phi)$，仍在原支持集的投影上判定 $\phi$。 |
 | 并类型 · union type | $\tau_1\sqcup\tau_2$ | 使用逻辑析取解释，当前资源满足任一侧即可。 |
